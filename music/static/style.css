@@ -518,12 +518,12 @@ body {
   word-wrap: break-word;
   white-space: pre-wrap;
 }
-.chat-msg.user {
+.chat-msg.visitor {
   align-self: flex-end;
   background: var(--accent-dim);
   color: var(--text);
 }
-.chat-msg.assistant {
+.chat-msg.host {
   align-self: flex-start;
   background: var(--bg-hover);
   color: var(--text);

@@ -634,93 +634,260 @@ async def do_expand(mbid: str):
 
 
 # ---------------------------------------------------------------------------
-# Chat — Claude-powered conversational assistant
+# Chat — Visitor-to-host messaging via Telegram
 # ---------------------------------------------------------------------------
 
-# Passphrase and API key read from environment variables.
-# CHAT_PASSPHRASE gates access; ANTHROPIC_API_KEY authenticates with Claude.
+# CHAT_PASSPHRASE gates visitor access to the chat panel.
+# TELEGRAM_BOT_TOKEN is the bot's HTTP API token from @BotFather.
+# TELEGRAM_CHAT_ID is Dan's personal chat ID (where messages are forwarded).
 CHAT_PASSPHRASE = os.environ.get("CHAT_PASSPHRASE", "")
-ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
+
+# Lazy-initialized httpx async client for Telegram API calls.
+# Created on first use to avoid import-time side effects.
+_tg_client: Any = None
 
 
-class ChatMessage(BaseModel):
-    """A single message in the chat history."""
-    role: str       # "user" or "assistant"
-    content: str
+def _get_tg_client():
+    """Return (or create) the shared httpx.AsyncClient for Telegram API."""
+    global _tg_client
+    if _tg_client is None:
+        import httpx
+        _tg_client = httpx.AsyncClient(timeout=10)
+    return _tg_client
 
 
-class ChatRequest(BaseModel):
-    """Payload for the /api/chat endpoint.
-
-    Carries the conversation history and optional context about which
-    artist the user is currently viewing, so Claude can give relevant
-    music-knowledge answers.
-    """
-    messages: list[ChatMessage]
-    artist_context: str | None = None   # JSON string of current artist info
-
-
-@app.post("/api/chat")
-async def chat(
-    req: ChatRequest,
-    x_chat_passphrase: str | None = Header(None),
-):
-    """Stream a Claude response about music lineage.
-
-    Checks the passphrase header, builds a system prompt with artist
-    context, and streams Claude's response back as SSE so tokens appear
-    live in the chat UI.
+async def _tg_send(chat_id: str, text: str, reply_to: int | None = None) -> int | None:
+    """Send a message via the Telegram Bot API.
 
     Args:
-        req: Chat request with message history and optional artist context.
+        chat_id: Telegram chat ID to send to.
+        text: Message text (Telegram Markdown supported).
+        reply_to: Optional message ID to reply to.
+
+    Returns:
+        The Telegram message_id of the sent message, or None on failure.
+    """
+    if not TELEGRAM_BOT_TOKEN:
+        logger.warning("TELEGRAM_BOT_TOKEN not set — cannot send Telegram message")
+        return None
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    payload: dict[str, Any] = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "Markdown",
+    }
+    if reply_to:
+        payload["reply_to_message_id"] = reply_to
+    try:
+        client = _get_tg_client()
+        resp = await client.post(url, json=payload)
+        data = resp.json()
+        if data.get("ok"):
+            return data["result"]["message_id"]
+        logger.error("Telegram sendMessage failed: %s", data)
+    except Exception as exc:
+        logger.error("Telegram send error: %s", exc)
+    return None
+
+
+class VisitorMessage(BaseModel):
+    """Payload when a visitor sends a message from the chat panel."""
+    conversation_id: str    # UUID generated client-side
+    text: str               # the visitor's message
+    artist_context: str | None = None  # JSON: which artist they're viewing
+
+
+@app.post("/api/chat/send")
+async def chat_send(
+    req: VisitorMessage,
+    x_chat_passphrase: str | None = Header(None),
+):
+    """Receive a visitor's message, store it, and forward to Dan via Telegram.
+
+    The visitor's browser generates a conversation_id (UUID) on first message,
+    stored in localStorage so follow-up messages stay grouped. Each message
+    is saved to DuckDB and forwarded to Dan's Telegram as a notification.
+
+    Args:
+        req: The visitor's message payload.
         x_chat_passphrase: Passphrase header for access control.
 
     Returns:
-        SSE stream of text chunks from Claude, ending with a [DONE] event.
+        JSON with the stored message ID and conversation ID.
     """
-    # Gate access with passphrase
     if not CHAT_PASSPHRASE:
-        raise HTTPException(503, "Chat not configured — CHAT_PASSPHRASE not set")
+        raise HTTPException(503, "Chat not configured")
     if x_chat_passphrase != CHAT_PASSPHRASE:
         raise HTTPException(401, "Invalid passphrase")
-    if not ANTHROPIC_API_KEY:
-        raise HTTPException(503, "Chat not configured — ANTHROPIC_API_KEY not set")
 
-    # Build system prompt with artist context
-    system = (
-        "You are a knowledgeable music historian embedded in a music lineage "
-        "graph app. You help users explore artist relationships, influences, "
-        "band memberships, collaborations, genres, and discographies. "
-        "Keep answers concise but informative. When relevant, mention connections "
-        "the user might want to explore in the graph."
-    )
+    # Ensure DB exists
+    if not DB_PATH.exists():
+        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        con = duckdb.connect(str(DB_PATH))
+        con.execute(SCHEMA_SQL)
+        con.close()
+
+    con = duckdb.connect(str(DB_PATH))
+    try:
+        # Upsert conversation — create if new, update last_active if existing
+        con.execute("""
+            INSERT INTO chat_conversations (id, artist_context)
+            VALUES (?, ?)
+            ON CONFLICT (id) DO UPDATE
+            SET last_active = current_timestamp,
+                artist_context = COALESCE(excluded.artist_context, chat_conversations.artist_context)
+        """, [req.conversation_id, req.artist_context])
+
+        # Insert the visitor's message
+        con.execute("""
+            INSERT INTO chat_messages (id, conversation_id, role, text)
+            VALUES (nextval('chat_msg_seq'), ?, 'visitor', ?)
+        """, [req.conversation_id, req.text])
+
+        msg_id = con.execute("SELECT currval('chat_msg_seq')").fetchone()[0]
+    finally:
+        con.close()
+
+    # Forward to Dan via Telegram with conversation context
+    artist_name = ""
     if req.artist_context:
-        system += f"\n\nThe user is currently viewing this artist:\n{req.artist_context}"
-
-    # Convert to Claude API format
-    api_messages = [{"role": m.role, "content": m.content} for m in req.messages]
-
-    import anthropic
-
-    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
-
-    async def generate():
-        """Yield SSE events as Claude streams its response."""
         try:
-            with client.messages.stream(
-                model="claude-sonnet-4-20250514",
-                max_tokens=1024,
-                system=system,
-                messages=api_messages,
-            ) as stream:
-                for text in stream.text_stream:
-                    yield {"event": "text", "data": text}
-        except Exception as exc:
-            logger.error("Chat streaming error: %s", exc)
-            yield {"event": "error", "data": str(exc)}
-        yield {"event": "done", "data": "[DONE]"}
+            ctx = json.loads(req.artist_context)
+            artist_name = ctx.get("name", "")
+        except (json.JSONDecodeError, TypeError):
+            pass
 
-    return EventSourceResponse(generate())
+    tg_text = f"🎵 *rlm-music visitor*"
+    if artist_name:
+        tg_text += f" (viewing {artist_name})"
+    tg_text += f"\n\n{req.text}"
+    # Include conversation ID for reply routing (abbreviated for readability)
+    tg_text += f"\n\n`conv:{req.conversation_id[:8]}`"
+
+    tg_msg_id = await _tg_send(TELEGRAM_CHAT_ID, tg_text)
+
+    # Store the Telegram message ID so we can route Dan's replies
+    if tg_msg_id:
+        con = duckdb.connect(str(DB_PATH))
+        try:
+            con.execute("""
+                UPDATE chat_messages
+                SET telegram_message_id = ?
+                WHERE id = ?
+            """, [tg_msg_id, msg_id])
+        finally:
+            con.close()
+
+    return {"ok": True, "message_id": msg_id, "conversation_id": req.conversation_id}
+
+
+@app.get("/api/chat/poll/{conversation_id}")
+async def chat_poll(
+    conversation_id: str,
+    after: int = Query(0, description="Only return messages with id > this value"),
+    x_chat_passphrase: str | None = Header(None),
+):
+    """Poll for new messages in a conversation.
+
+    The visitor's browser calls this periodically to check for Dan's replies.
+    Returns only messages newer than the 'after' parameter, so the client
+    can poll efficiently without re-fetching the full history.
+
+    Args:
+        conversation_id: The conversation UUID.
+        after: Message ID watermark — only messages with id > after are returned.
+        x_chat_passphrase: Passphrase header for access control.
+
+    Returns:
+        JSON list of new messages (id, role, text, created_at).
+    """
+    if not CHAT_PASSPHRASE:
+        raise HTTPException(503, "Chat not configured")
+    if x_chat_passphrase != CHAT_PASSPHRASE:
+        raise HTTPException(401, "Invalid passphrase")
+
+    if not DB_PATH.exists():
+        return {"messages": []}
+
+    con = duckdb.connect(str(DB_PATH), read_only=True)
+    try:
+        rows = con.execute("""
+            SELECT id, role, text, created_at
+            FROM chat_messages
+            WHERE conversation_id = ? AND id > ?
+            ORDER BY id ASC
+        """, [conversation_id, after]).fetchall()
+    finally:
+        con.close()
+
+    return {
+        "messages": [
+            {"id": r[0], "role": r[1], "text": r[2], "created_at": str(r[3])}
+            for r in rows
+        ]
+    }
+
+
+@app.post("/api/telegram/webhook")
+async def telegram_webhook(request: Request):
+    """Receive incoming messages from Telegram (Dan's replies).
+
+    When Dan replies to a forwarded visitor message in Telegram, this
+    webhook receives the reply. It extracts the conversation ID from
+    the original message and stores Dan's reply in the DB, where the
+    visitor's next poll will pick it up.
+
+    The webhook expects Telegram's Update JSON format. Only replies
+    to previously-forwarded messages are processed — Dan must use
+    Telegram's reply feature to associate his response with a conversation.
+    """
+    try:
+        update = await request.json()
+    except Exception:
+        return {"ok": True}
+
+    # We only care about messages that are replies to our forwarded messages
+    message = update.get("message", {})
+    reply_to = message.get("reply_to_message", {})
+    text = message.get("text", "")
+
+    if not text or not reply_to:
+        return {"ok": True}
+
+    reply_to_id = reply_to.get("message_id")
+    if not reply_to_id:
+        return {"ok": True}
+
+    if not DB_PATH.exists():
+        return {"ok": True}
+
+    # Look up which conversation this Telegram message belongs to
+    con = duckdb.connect(str(DB_PATH))
+    try:
+        row = con.execute("""
+            SELECT conversation_id
+            FROM chat_messages
+            WHERE telegram_message_id = ?
+            LIMIT 1
+        """, [reply_to_id]).fetchone()
+
+        if not row:
+            logger.info("Telegram reply to unknown message_id %s", reply_to_id)
+            return {"ok": True}
+
+        conversation_id = row[0]
+
+        # Store Dan's reply as a 'host' message in the conversation
+        con.execute("""
+            INSERT INTO chat_messages (id, conversation_id, role, text)
+            VALUES (nextval('chat_msg_seq'), ?, 'host', ?)
+        """, [conversation_id, text])
+    finally:
+        con.close()
+
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------------------

@@ -69,6 +69,32 @@ CREATE TABLE IF NOT EXISTS lineage_edges (
     begin_year       INTEGER,              -- when the relationship started
     end_year         INTEGER               -- when the relationship ended
 );
+
+-- Chat conversations: each visitor session gets a unique conversation.
+-- The conversation_id is a UUID generated client-side, stored in localStorage.
+CREATE TABLE IF NOT EXISTS chat_conversations (
+    id               VARCHAR PRIMARY KEY,  -- UUID from the visitor's browser
+    created_at       TIMESTAMP DEFAULT current_timestamp,
+    last_active      TIMESTAMP DEFAULT current_timestamp,
+    artist_context   VARCHAR               -- JSON: which artist the visitor was viewing
+);
+
+-- Chat messages: individual messages within a conversation.
+-- role is 'visitor' (site user) or 'host' (Dan, replying via Telegram).
+-- telegram_message_id links a visitor message to the Telegram notification
+-- so Dan's reply can be routed back to the right conversation.
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id               INTEGER,              -- auto-increment surrogate key
+    conversation_id  VARCHAR,              -- FK to chat_conversations.id
+    role             VARCHAR NOT NULL,      -- 'visitor' or 'host'
+    text             VARCHAR NOT NULL,
+    created_at       TIMESTAMP DEFAULT current_timestamp,
+    telegram_message_id BIGINT             -- Telegram msg ID for reply routing
+);
+
+-- Sequence for chat message IDs (DuckDB doesn't have auto-increment,
+-- so we use a sequence and default it on the column).
+CREATE SEQUENCE IF NOT EXISTS chat_msg_seq START 1;
 """
 
 

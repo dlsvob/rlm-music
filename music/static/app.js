@@ -772,8 +772,11 @@ init();
 
 
 // ══════════════════════════════════════════════════════════════
-// Chat panel — Claude-powered music conversation
+// Chat panel — visitor-to-host messaging via Telegram
 // ══════════════════════════════════════════════════════════════
+// Visitors type messages here; they're forwarded to the host (Dan) via
+// a Telegram bot. Dan replies in Telegram, and the visitor's browser
+// polls for new replies every few seconds.
 
 const chatPanel       = document.getElementById("chat-panel");
 const chatToggle      = document.getElementById("chat-toggle");
@@ -785,8 +788,22 @@ const chatPassBtn     = document.getElementById("chat-passphrase-btn");
 const chatPassGate    = document.getElementById("chat-passphrase-gate");
 const chatInputArea   = document.getElementById("chat-input-area");
 
-// Conversation history sent to the API (keeps context across messages)
-let chatHistory = [];
+// Conversation ID persisted in localStorage — ties all messages from
+// this browser to one thread so Dan sees them grouped.
+let chatConversationId = "";
+try { chatConversationId = localStorage.getItem("rlm-chat-conv") || ""; } catch {}
+if (!chatConversationId) {
+  chatConversationId = crypto.randomUUID();
+  try { localStorage.setItem("rlm-chat-conv", chatConversationId); } catch {}
+}
+
+// Highest message ID we've seen — used as a watermark for polling so
+// we only fetch messages newer than the last one displayed.
+let chatLastSeenId = 0;
+
+// Polling interval handle — started after the panel opens and the
+// passphrase is accepted; cleared when the panel collapses.
+let chatPollTimer = null;
 
 // Passphrase stored in localStorage so the user only enters it once
 let chatPassphrase = "";
@@ -801,22 +818,25 @@ if (chatPassphrase) {
 // Toggle chat panel open/closed
 chatToggle.addEventListener("click", () => {
   chatPanel.classList.remove("chat-collapsed");
-  // Auto-focus the appropriate input
-  if (chatPassphrase) chatInput.focus();
-  else chatPassInput.focus();
+  if (chatPassphrase) {
+    chatInput.focus();
+    startChatPolling();
+  } else {
+    chatPassInput.focus();
+  }
 });
 
-// Close chat when clicking the message area while empty (acts as a close zone),
-// or add a small close button. Let's add a close via double-click on header area.
-// Simpler: click the toggle area to close. We'll re-show the FAB.
-// Let's add a close button inside the chat body.
+// Close button inside the chat body
 function addChatClose() {
   const btn = document.createElement("button");
   btn.id = "chat-close";
   btn.innerHTML = "&times;";
   btn.title = "Close chat";
   btn.style.cssText = "position:absolute;top:6px;right:8px;background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;z-index:1;";
-  btn.addEventListener("click", () => chatPanel.classList.add("chat-collapsed"));
+  btn.addEventListener("click", () => {
+    chatPanel.classList.add("chat-collapsed");
+    stopChatPolling();
+  });
   document.getElementById("chat-body").style.position = "relative";
   document.getElementById("chat-body").appendChild(btn);
 }
@@ -831,20 +851,20 @@ function submitPassphrase() {
   chatPassGate.classList.add("hidden");
   chatInputArea.classList.remove("hidden");
   chatInput.focus();
+  startChatPolling();
 }
 chatPassBtn.addEventListener("click", submitPassphrase);
 chatPassInput.addEventListener("keydown", e => { if (e.key === "Enter") submitPassphrase(); });
 
 /**
- * Build a context string about the currently viewed artist, so Claude
- * can give relevant answers about whoever is on screen.
+ * Build a context string about the currently viewed artist, included
+ * in the message to give Dan context about what the visitor is looking at.
  */
 function getArtistContext() {
   if (!egoData?.center) return null;
   const c = egoData.center;
   const ctx = { name: c.name, type: c.artist_type, country: c.country, genres: c.genres };
   if (c.begin_year) ctx.years = `${c.begin_year}–${c.end_year || "present"}`;
-  // Include neighbor names for richer context
   const neighbors = (egoData.nodes || [])
     .filter(n => n.mbid !== c.mbid)
     .map(n => n.name)
@@ -854,8 +874,8 @@ function getArtistContext() {
 }
 
 /**
- * Append a message bubble to the chat UI.
- * Returns the bubble element (useful for streaming into the assistant bubble).
+ * Append a message bubble to the chat panel.
+ * role is 'visitor' (right-aligned, accent) or 'host' (left-aligned, dim).
  */
 function appendChatBubble(role, text) {
   const div = document.createElement("div");
@@ -867,91 +887,95 @@ function appendChatBubble(role, text) {
 }
 
 /**
- * Send the user's message and stream Claude's response.
+ * Poll the server for new messages (Dan's replies).
+ * Only fetches messages newer than chatLastSeenId.
+ */
+async function pollForReplies() {
+  try {
+    const resp = await fetch(
+      `/api/chat/poll/${chatConversationId}?after=${chatLastSeenId}`,
+      { headers: { "X-Chat-Passphrase": chatPassphrase } }
+    );
+    if (!resp.ok) return;
+    const data = await resp.json();
+    for (const msg of data.messages) {
+      // Only display messages we haven't rendered yet
+      if (msg.id > chatLastSeenId) {
+        appendChatBubble(msg.role, msg.text);
+        chatLastSeenId = msg.id;
+      }
+    }
+  } catch {
+    // Network blip — will retry on next poll cycle
+  }
+}
+
+function startChatPolling() {
+  if (chatPollTimer) return;
+  pollForReplies();
+  chatPollTimer = setInterval(pollForReplies, 3000);
+}
+
+function stopChatPolling() {
+  if (chatPollTimer) {
+    clearInterval(chatPollTimer);
+    chatPollTimer = null;
+  }
+}
+
+/**
+ * Send the visitor's message to the server, which forwards it to
+ * Dan via Telegram. The message is immediately displayed locally.
  */
 async function sendChatMessage() {
   const text = chatInput.value.trim();
   if (!text) return;
 
   chatInput.value = "";
-  appendChatBubble("user", text);
-  chatHistory.push({ role: "user", content: text });
-
-  // Create the assistant bubble early so we can stream into it
-  const bubble = appendChatBubble("assistant", "");
+  appendChatBubble("visitor", text);
   chatInput.disabled = true;
   chatSend.disabled = true;
 
   try {
-    const resp = await fetch("/api/chat", {
+    const resp = await fetch("/api/chat/send", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Chat-Passphrase": chatPassphrase,
       },
       body: JSON.stringify({
-        messages: chatHistory,
+        conversation_id: chatConversationId,
+        text: text,
         artist_context: getArtistContext(),
       }),
     });
 
     if (resp.status === 401) {
-      bubble.textContent = "Invalid passphrase. Please re-enter.";
+      appendChatBubble("host", "Invalid passphrase. Please re-enter.");
       chatPassphrase = "";
       try { localStorage.removeItem("rlm-chat-pass"); } catch {}
       chatInputArea.classList.add("hidden");
       chatPassGate.classList.remove("hidden");
       chatPassInput.value = "";
       chatPassInput.focus();
-      chatHistory.pop(); // remove the failed user message
+      stopChatPolling();
       return;
     }
 
     if (!resp.ok) {
-      bubble.textContent = `Error: ${resp.statusText}`;
+      appendChatBubble("host", `Error: ${resp.statusText}`);
       return;
     }
 
-    // Read the SSE stream
-    const reader = resp.body.getReader();
-    const decoder = new TextDecoder();
-    let fullText = "";
-    let buffer = "";
+    const data = await resp.json();
+    // Update watermark so polling doesn't re-show our own message
+    if (data.message_id) chatLastSeenId = data.message_id;
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-
-      // Parse SSE lines from the buffer
-      const lines = buffer.split("\n");
-      buffer = lines.pop(); // keep incomplete last line in buffer
-
-      for (const line of lines) {
-        if (line.startsWith("event: done")) {
-          break;
-        }
-        if (line.startsWith("event: error")) {
-          continue; // next data: line has the error
-        }
-        if (line.startsWith("data: ")) {
-          const chunk = line.slice(6);
-          if (chunk === "[DONE]") break;
-          fullText += chunk;
-          bubble.textContent = fullText;
-          chatMessages.scrollTop = chatMessages.scrollHeight;
-        }
-      }
-    }
-
-    // Save the assistant response in history for multi-turn context
-    if (fullText) {
-      chatHistory.push({ role: "assistant", content: fullText });
-    }
+    // Start polling if not already running (Dan might reply)
+    startChatPolling();
 
   } catch (err) {
-    bubble.textContent = `Connection error: ${err.message}`;
+    appendChatBubble("host", `Connection error: ${err.message}`);
   } finally {
     chatInput.disabled = false;
     chatSend.disabled = false;
