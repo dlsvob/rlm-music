@@ -910,9 +910,14 @@ const TOUR_STEPS = [
     text: "Each relationship type has its own color. Click one in the legend to hide or show it — the graph remembers your choices next time.",
   },
   {
+    target: "#ask-panel",
+    title: "Ask a question",
+    text: "This button opens a bot that can answer questions about using the app, and about how these musicians are connected.",
+  },
+  {
     target: "#chat-panel",
-    title: "Get in touch",
-    text: "Stuck, or found something interesting? This button opens a direct line to Dan.",
+    title: "Message Dan",
+    text: "This one opens a direct line to Dan, who built the app. Use it for anything the bot cannot answer, and for bugs and ideas.",
   },
 ];
 
@@ -992,6 +997,8 @@ function startTour() {
   window.addEventListener("resize", showTourStep);
 }
 
+document.getElementById("tour-btn").addEventListener("click", startTour);
+
 tourNext.addEventListener("click", () => {
   if (tourIndex === TOUR_STEPS.length - 1) endTour();
   else { tourIndex++; showTourStep(); }
@@ -1027,6 +1034,88 @@ async function init() {
 }
 
 init();
+
+
+// ══════════════════════════════════════════════════════════════
+// Ask panel — questions answered by Claude
+// ══════════════════════════════════════════════════════════════
+// Unlike the Message Dan panel below, this one is ungated and keeps no
+// server-side state: the whole conversation lives here and is replayed
+// to /api/ask on each question.
+
+const askPanel   = document.getElementById("ask-panel");
+const askToggle  = document.getElementById("ask-toggle");
+const askMsgs    = document.getElementById("ask-messages");
+const askInput   = document.getElementById("ask-input");
+const askSend    = document.getElementById("ask-send");
+
+let askHistory = [];      // [{role, content}] sent back as context
+let askInFlight = false;
+
+/** Append a message bubble and keep the newest in view. */
+function addAskMsg(text, cls) {
+  const el = document.createElement("div");
+  el.className = `ask-msg ${cls}`;
+  el.textContent = text;
+  askMsgs.appendChild(el);
+  askMsgs.scrollTop = askMsgs.scrollHeight;
+  return el;
+}
+
+async function sendQuestion() {
+  const question = askInput.value.trim();
+  if (!question || askInFlight) return;
+
+  askInput.value = "";
+  addAskMsg(question, "you");
+  askInFlight = true;
+  askSend.disabled = true;
+  const pending = addAskMsg("Thinking...", "bot pending");
+
+  try {
+    const resp = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        question,
+        history: askHistory,
+        artist_context: egoData?.center?.name || null,
+      }),
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) throw new Error(data?.detail || "Could not get an answer.");
+
+    pending.remove();
+    addAskMsg(data.answer, "bot");
+    askHistory.push({ role: "user", content: question });
+    askHistory.push({ role: "assistant", content: data.answer });
+  } catch (err) {
+    pending.remove();
+    addAskMsg(err.message, "error");
+  } finally {
+    askInFlight = false;
+    askSend.disabled = false;
+    askInput.focus();
+  }
+}
+
+askSend.addEventListener("click", sendQuestion);
+askInput.addEventListener("keydown", e => { if (e.key === "Enter") sendQuestion(); });
+
+askToggle.addEventListener("click", () => {
+  // The two panels occupy the same corner, so only one is open at a time.
+  chatPanel.classList.add("chat-collapsed");
+  stopChatPolling();
+  askPanel.classList.remove("chat-collapsed");
+  if (!askMsgs.children.length) {
+    addAskMsg("Ask me how to use this app, or anything about how these musicians are connected.", "bot");
+  }
+  askInput.focus();
+});
+
+document.getElementById("ask-close").addEventListener("click", () => {
+  askPanel.classList.add("chat-collapsed");
+});
 
 
 // ══════════════════════════════════════════════════════════════
@@ -1083,6 +1172,8 @@ if (chatPassphrase && chatVisitorName) {
 
 // Toggle chat panel open/closed
 chatToggle.addEventListener("click", () => {
+  // The two panels occupy the same corner, so only one is open at a time.
+  askPanel.classList.add("chat-collapsed");
   chatPanel.classList.remove("chat-collapsed");
   if (chatPassphrase && chatVisitorName) {
     chatInput.focus();
@@ -1094,21 +1185,10 @@ chatToggle.addEventListener("click", () => {
   }
 });
 
-// Close button inside the chat body
-function addChatClose() {
-  const btn = document.createElement("button");
-  btn.id = "chat-close";
-  btn.innerHTML = "&times;";
-  btn.title = "Close chat";
-  btn.style.cssText = "position:absolute;top:6px;right:8px;background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;z-index:1;";
-  btn.addEventListener("click", () => {
-    chatPanel.classList.add("chat-collapsed");
-    stopChatPolling();
-  });
-  document.getElementById("chat-body").style.position = "relative";
-  document.getElementById("chat-body").appendChild(btn);
-}
-addChatClose();
+document.getElementById("chat-close").addEventListener("click", () => {
+  chatPanel.classList.add("chat-collapsed");
+  stopChatPolling();
+});
 
 // Submit passphrase — advances to name gate
 function submitPassphrase() {

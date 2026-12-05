@@ -949,6 +949,170 @@ async def telegram_webhook(request: Request):
 
 
 # ---------------------------------------------------------------------------
+# Ask — Claude-backed question answering about the app and music lineage
+# ---------------------------------------------------------------------------
+
+# Without a key the endpoint reports itself unavailable rather than erroring,
+# so the app still works when it is deployed without one.
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+
+ASK_MODEL = "claude-opus-5-5"
+
+# How many questions one caller may ask per hour. The endpoint is unauthenticated
+# and every call costs money, so this is a spend ceiling, not abuse prevention.
+ASK_RATE_LIMIT = 20
+ASK_RATE_WINDOW_SECS = 3600
+
+# Turns of prior conversation to send back as context. Each turn is re-sent on
+# every request, so this caps what a long session costs.
+ASK_MAX_HISTORY = 10
+
+ASK_SYSTEM = """You are the help assistant embedded in rlm-music, a web app that \
+visualizes how musicians are connected to each other.
+
+How the app works:
+- Data comes from MusicBrainz, the open music encyclopedia. The app has no data \
+of its own beyond what it has fetched from there.
+- The main view is an ego-graph: one artist sits at the center, and their \
+connections radiate outward. Circles are artists; lines are relationships.
+- Clicking any neighbor makes that artist the new center.
+- The "Hops" dropdown controls how many levels of connections are shown, from 1 \
+to 5. Higher numbers take longer to load.
+- Scrolling zooms, dragging the background pans, and holding Shift while \
+dragging a box zooms into that region.
+- Dragging a circle pulls that artist out of the tangle.
+- The legend lists relationship types, each in its own color: influenced by, \
+member of, collaboration, teacher, subgroup, supporting musician, founder, \
+tribute, personal, same person, named after. Clicking a type in the legend \
+hides or shows it, and those choices are remembered.
+- The side panel (a bottom sheet on phones) shows the focused artist's genres, \
+country, active years, and their connections grouped by relationship type.
+- The message button opens a direct line to Dan, who built the app. Suggest it \
+for anything you cannot answer, and for bug reports and feature requests.
+
+Answer questions about using the app, and general questions about music history \
+and how artists influenced one another.
+
+Keep answers short — two or three sentences for most questions. Use plain text, \
+not Markdown; the chat panel renders it literally. If you do not know something, \
+or it is about this app's data for a specific artist you cannot see, say so \
+plainly and suggest checking the graph or messaging Dan."""
+
+# Lazy-initialized Anthropic client, created on first use so that importing this
+# module never requires a key.
+_ask_client: Any = None
+
+# caller IP -> list of request timestamps inside the current window
+_ask_calls: dict[str, list[float]] = {}
+
+
+def _get_ask_client():
+    """Return (or create) the shared Anthropic client."""
+    global _ask_client
+    if _ask_client is None:
+        import anthropic
+        _ask_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+    return _ask_client
+
+
+def _ask_rate_limited(caller: str) -> bool:
+    """Record a call from `caller` and report whether it exceeds the limit."""
+    now = time.time()
+    recent = [t for t in _ask_calls.get(caller, []) if now - t < ASK_RATE_WINDOW_SECS]
+    if len(recent) >= ASK_RATE_LIMIT:
+        _ask_calls[caller] = recent
+        return True
+    recent.append(now)
+    _ask_calls[caller] = recent
+    return False
+
+
+class AskTurn(BaseModel):
+    """One prior turn of the question-and-answer conversation."""
+    role: str   # 'user' or 'assistant'
+    content: str
+
+
+class AskRequest(BaseModel):
+    """A visitor's question, with the conversation so far."""
+    question: str
+    history: list[AskTurn] = []
+    artist_context: str | None = None
+
+
+@app.post("/api/ask")
+async def ask(req: AskRequest, request: Request):
+    """Answer a visitor's question about the app or about music lineage.
+
+    Args:
+        req: The question, prior turns, and the artist currently on screen.
+        request: Used only for the caller's IP, which keys the rate limit.
+
+    Returns:
+        JSON {"answer": str}.
+    """
+    import anthropic
+
+    if not ANTHROPIC_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="The question bot is not configured on this server.",
+        )
+
+    question = req.question.strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Question is empty")
+
+    caller = request.client.host if request.client else "unknown"
+    if _ask_rate_limited(caller):
+        raise HTTPException(
+            status_code=429,
+            detail="That is a lot of questions. Try again in a little while.",
+        )
+
+    # Only the most recent turns are replayed, to bound per-request cost.
+    messages: list[dict[str, Any]] = [
+        {"role": t.role, "content": t.content}
+        for t in req.history[-ASK_MAX_HISTORY:]
+        if t.role in ("user", "assistant") and t.content.strip()
+    ]
+    messages.append({"role": "user", "content": question})
+
+    system = ASK_SYSTEM
+    if req.artist_context:
+        system += f"\n\nThe visitor is currently looking at: {req.artist_context}."
+
+    try:
+        # Thinking is always on for this model and cannot be disabled, so depth
+        # is controlled with effort instead; low suits short help answers.
+        resp = await asyncio.to_thread(
+            lambda: _get_ask_client().messages.create(
+                model=ASK_MODEL,
+                max_tokens=1500,
+                output_config={"effort": "low"},
+                system=system,
+                messages=messages,
+            )
+        )
+    except anthropic.AuthenticationError:
+        logger.error("Anthropic rejected the API key")
+        raise HTTPException(status_code=503, detail="The question bot is misconfigured.")
+    except anthropic.RateLimitError:
+        raise HTTPException(status_code=429, detail="Busy right now — try again shortly.")
+    except anthropic.APIStatusError as exc:
+        logger.error("Anthropic API error %s: %s", exc.status_code, exc.message)
+        raise HTTPException(status_code=502, detail="Could not reach the question bot.")
+    except anthropic.APIConnectionError:
+        raise HTTPException(status_code=502, detail="Could not reach the question bot.")
+
+    if resp.stop_reason == "refusal":
+        return {"answer": "I can't answer that one. Try asking something else."}
+
+    answer = "".join(b.text for b in resp.content if b.type == "text").strip()
+    return {"answer": answer or "I don't have an answer for that."}
+
+
+# ---------------------------------------------------------------------------
 # Server runner
 # ---------------------------------------------------------------------------
 

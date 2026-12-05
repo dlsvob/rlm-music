@@ -547,6 +547,134 @@ body {
 }
 
 /* ══════════════════════════════════════════════════════════════
+   Ask-a-question panel — sits directly above the Message Dan panel
+   ══════════════════════════════════════════════════════════════ */
+/* Offset by one toggle button (48px) plus gaps, so the two round
+   buttons stack in the corner rather than overlapping. */
+#ask-panel {
+  position: fixed;
+  bottom: 76px;
+  left: 16px;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  font-size: 14px;
+}
+#ask-panel.chat-collapsed #ask-body { display: none; }
+
+#ask-toggle {
+  align-self: flex-start;
+  width: 48px; height: 48px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text);
+  font-size: 20px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,.4);
+}
+#ask-toggle:hover { background: var(--bg-hover); }
+#ask-panel:not(.chat-collapsed) #ask-toggle { display: none; }
+
+#ask-body {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex; flex-direction: column;
+  height: 420px;
+  max-height: 60vh;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0,0,0,.5);
+}
+
+#ask-messages {
+  flex: 1; overflow-y: auto;
+  padding: 12px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.ask-msg {
+  padding: 8px 12px;
+  border-radius: 10px;
+  max-width: 85%;
+  line-height: 1.45;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+.ask-msg.you {
+  align-self: flex-end;
+  background: var(--accent-dim);
+  color: var(--text);
+}
+.ask-msg.bot {
+  align-self: flex-start;
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.ask-msg.error {
+  align-self: flex-start;
+  background: transparent;
+  color: var(--red);
+  font-size: 13px;
+}
+.ask-msg.pending { color: var(--text-muted); font-style: italic; }
+
+#ask-input-area {
+  display: flex; gap: 6px;
+  padding: 10px;
+  border-top: 1px solid var(--border);
+}
+#ask-input {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--text);
+  font: inherit;
+}
+#ask-input:focus { outline: none; border-color: var(--accent); }
+#ask-send {
+  background: var(--accent-dim);
+  border: none; border-radius: 6px;
+  color: #fff; font: inherit;
+  padding: 0 14px; cursor: pointer;
+}
+#ask-send:hover { background: var(--accent); }
+#ask-send[disabled] { opacity: .4; cursor: default; }
+
+/* Shared header for both floating panels */
+.panel-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.panel-close {
+  background: none; border: none;
+  color: var(--text-muted);
+  font-size: 20px; line-height: 1;
+  cursor: pointer; padding: 0 2px;
+}
+.panel-close:hover { color: var(--text); }
+
+/* "Take the tour" button in the header bar */
+#tour-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font: inherit; font-size: 13px;
+  padding: 4px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#tour-btn:hover { color: var(--text); border-color: var(--accent); }
+
+/* ══════════════════════════════════════════════════════════════
    Chat panel — floating widget, bottom-left
    ══════════════════════════════════════════════════════════════ */
 #chat-panel {
