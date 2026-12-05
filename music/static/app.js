@@ -769,3 +769,195 @@ async function init() {
 }
 
 init();
+
+
+// ══════════════════════════════════════════════════════════════
+// Chat panel — Claude-powered music conversation
+// ══════════════════════════════════════════════════════════════
+
+const chatPanel       = document.getElementById("chat-panel");
+const chatToggle      = document.getElementById("chat-toggle");
+const chatMessages    = document.getElementById("chat-messages");
+const chatInput       = document.getElementById("chat-input");
+const chatSend        = document.getElementById("chat-send");
+const chatPassInput   = document.getElementById("chat-passphrase");
+const chatPassBtn     = document.getElementById("chat-passphrase-btn");
+const chatPassGate    = document.getElementById("chat-passphrase-gate");
+const chatInputArea   = document.getElementById("chat-input-area");
+
+// Conversation history sent to the API (keeps context across messages)
+let chatHistory = [];
+
+// Passphrase stored in localStorage so the user only enters it once
+let chatPassphrase = "";
+try { chatPassphrase = localStorage.getItem("rlm-chat-pass") || ""; } catch {}
+
+// If passphrase already saved, skip the gate and show the input
+if (chatPassphrase) {
+  chatPassGate.classList.add("hidden");
+  chatInputArea.classList.remove("hidden");
+}
+
+// Toggle chat panel open/closed
+chatToggle.addEventListener("click", () => {
+  chatPanel.classList.remove("chat-collapsed");
+  // Auto-focus the appropriate input
+  if (chatPassphrase) chatInput.focus();
+  else chatPassInput.focus();
+});
+
+// Close chat when clicking the message area while empty (acts as a close zone),
+// or add a small close button. Let's add a close via double-click on header area.
+// Simpler: click the toggle area to close. We'll re-show the FAB.
+// Let's add a close button inside the chat body.
+function addChatClose() {
+  const btn = document.createElement("button");
+  btn.id = "chat-close";
+  btn.innerHTML = "&times;";
+  btn.title = "Close chat";
+  btn.style.cssText = "position:absolute;top:6px;right:8px;background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;z-index:1;";
+  btn.addEventListener("click", () => chatPanel.classList.add("chat-collapsed"));
+  document.getElementById("chat-body").style.position = "relative";
+  document.getElementById("chat-body").appendChild(btn);
+}
+addChatClose();
+
+// Submit passphrase
+function submitPassphrase() {
+  const val = chatPassInput.value.trim();
+  if (!val) return;
+  chatPassphrase = val;
+  try { localStorage.setItem("rlm-chat-pass", val); } catch {}
+  chatPassGate.classList.add("hidden");
+  chatInputArea.classList.remove("hidden");
+  chatInput.focus();
+}
+chatPassBtn.addEventListener("click", submitPassphrase);
+chatPassInput.addEventListener("keydown", e => { if (e.key === "Enter") submitPassphrase(); });
+
+/**
+ * Build a context string about the currently viewed artist, so Claude
+ * can give relevant answers about whoever is on screen.
+ */
+function getArtistContext() {
+  if (!egoData?.center) return null;
+  const c = egoData.center;
+  const ctx = { name: c.name, type: c.artist_type, country: c.country, genres: c.genres };
+  if (c.begin_year) ctx.years = `${c.begin_year}–${c.end_year || "present"}`;
+  // Include neighbor names for richer context
+  const neighbors = (egoData.nodes || [])
+    .filter(n => n.mbid !== c.mbid)
+    .map(n => n.name)
+    .slice(0, 20);
+  if (neighbors.length) ctx.related_artists = neighbors;
+  return JSON.stringify(ctx);
+}
+
+/**
+ * Append a message bubble to the chat UI.
+ * Returns the bubble element (useful for streaming into the assistant bubble).
+ */
+function appendChatBubble(role, text) {
+  const div = document.createElement("div");
+  div.className = `chat-msg ${role}`;
+  div.textContent = text;
+  chatMessages.appendChild(div);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  return div;
+}
+
+/**
+ * Send the user's message and stream Claude's response.
+ */
+async function sendChatMessage() {
+  const text = chatInput.value.trim();
+  if (!text) return;
+
+  chatInput.value = "";
+  appendChatBubble("user", text);
+  chatHistory.push({ role: "user", content: text });
+
+  // Create the assistant bubble early so we can stream into it
+  const bubble = appendChatBubble("assistant", "");
+  chatInput.disabled = true;
+  chatSend.disabled = true;
+
+  try {
+    const resp = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Chat-Passphrase": chatPassphrase,
+      },
+      body: JSON.stringify({
+        messages: chatHistory,
+        artist_context: getArtistContext(),
+      }),
+    });
+
+    if (resp.status === 401) {
+      bubble.textContent = "Invalid passphrase. Please re-enter.";
+      chatPassphrase = "";
+      try { localStorage.removeItem("rlm-chat-pass"); } catch {}
+      chatInputArea.classList.add("hidden");
+      chatPassGate.classList.remove("hidden");
+      chatPassInput.value = "";
+      chatPassInput.focus();
+      chatHistory.pop(); // remove the failed user message
+      return;
+    }
+
+    if (!resp.ok) {
+      bubble.textContent = `Error: ${resp.statusText}`;
+      return;
+    }
+
+    // Read the SSE stream
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let fullText = "";
+    let buffer = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+
+      // Parse SSE lines from the buffer
+      const lines = buffer.split("\n");
+      buffer = lines.pop(); // keep incomplete last line in buffer
+
+      for (const line of lines) {
+        if (line.startsWith("event: done")) {
+          break;
+        }
+        if (line.startsWith("event: error")) {
+          continue; // next data: line has the error
+        }
+        if (line.startsWith("data: ")) {
+          const chunk = line.slice(6);
+          if (chunk === "[DONE]") break;
+          fullText += chunk;
+          bubble.textContent = fullText;
+          chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+      }
+    }
+
+    // Save the assistant response in history for multi-turn context
+    if (fullText) {
+      chatHistory.push({ role: "assistant", content: fullText });
+    }
+
+  } catch (err) {
+    bubble.textContent = `Connection error: ${err.message}`;
+  } finally {
+    chatInput.disabled = false;
+    chatSend.disabled = false;
+    chatInput.focus();
+  }
+}
+
+chatSend.addEventListener("click", sendChatMessage);
+chatInput.addEventListener("keydown", e => { if (e.key === "Enter") sendChatMessage(); });

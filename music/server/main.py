@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import threading
 import time
 from dataclasses import asdict
@@ -28,9 +29,10 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
-from fastapi import FastAPI, Query, HTTPException
+from fastapi import FastAPI, Query, HTTPException, Header
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
@@ -629,6 +631,96 @@ async def do_expand(mbid: str):
 
     was_new = expand_artist(DB_PATH, mbid)
     return {"expanded": True, "was_new": was_new, "mbid": mbid}
+
+
+# ---------------------------------------------------------------------------
+# Chat — Claude-powered conversational assistant
+# ---------------------------------------------------------------------------
+
+# Passphrase and API key read from environment variables.
+# CHAT_PASSPHRASE gates access; ANTHROPIC_API_KEY authenticates with Claude.
+CHAT_PASSPHRASE = os.environ.get("CHAT_PASSPHRASE", "")
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+
+
+class ChatMessage(BaseModel):
+    """A single message in the chat history."""
+    role: str       # "user" or "assistant"
+    content: str
+
+
+class ChatRequest(BaseModel):
+    """Payload for the /api/chat endpoint.
+
+    Carries the conversation history and optional context about which
+    artist the user is currently viewing, so Claude can give relevant
+    music-knowledge answers.
+    """
+    messages: list[ChatMessage]
+    artist_context: str | None = None   # JSON string of current artist info
+
+
+@app.post("/api/chat")
+async def chat(
+    req: ChatRequest,
+    x_chat_passphrase: str | None = Header(None),
+):
+    """Stream a Claude response about music lineage.
+
+    Checks the passphrase header, builds a system prompt with artist
+    context, and streams Claude's response back as SSE so tokens appear
+    live in the chat UI.
+
+    Args:
+        req: Chat request with message history and optional artist context.
+        x_chat_passphrase: Passphrase header for access control.
+
+    Returns:
+        SSE stream of text chunks from Claude, ending with a [DONE] event.
+    """
+    # Gate access with passphrase
+    if not CHAT_PASSPHRASE:
+        raise HTTPException(503, "Chat not configured — CHAT_PASSPHRASE not set")
+    if x_chat_passphrase != CHAT_PASSPHRASE:
+        raise HTTPException(401, "Invalid passphrase")
+    if not ANTHROPIC_API_KEY:
+        raise HTTPException(503, "Chat not configured — ANTHROPIC_API_KEY not set")
+
+    # Build system prompt with artist context
+    system = (
+        "You are a knowledgeable music historian embedded in a music lineage "
+        "graph app. You help users explore artist relationships, influences, "
+        "band memberships, collaborations, genres, and discographies. "
+        "Keep answers concise but informative. When relevant, mention connections "
+        "the user might want to explore in the graph."
+    )
+    if req.artist_context:
+        system += f"\n\nThe user is currently viewing this artist:\n{req.artist_context}"
+
+    # Convert to Claude API format
+    api_messages = [{"role": m.role, "content": m.content} for m in req.messages]
+
+    import anthropic
+
+    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+
+    async def generate():
+        """Yield SSE events as Claude streams its response."""
+        try:
+            with client.messages.stream(
+                model="claude-sonnet-4-20250514",
+                max_tokens=1024,
+                system=system,
+                messages=api_messages,
+            ) as stream:
+                for text in stream.text_stream:
+                    yield {"event": "text", "data": text}
+        except Exception as exc:
+            logger.error("Chat streaming error: %s", exc)
+            yield {"event": "error", "data": str(exc)}
+        yield {"event": "done", "data": "[DONE]"}
+
+    return EventSourceResponse(generate())
 
 
 # ---------------------------------------------------------------------------

@@ -72,6 +72,22 @@
     </div>
   </div>
 
+  <!-- ── Chat panel ── -->
+  <div id="chat-panel" class="chat-collapsed">
+    <button id="chat-toggle" title="Chat about music">💬</button>
+    <div id="chat-body">
+      <div id="chat-messages"></div>
+      <div id="chat-passphrase-gate">
+        <input type="password" id="chat-passphrase" placeholder="Enter passphrase..." autocomplete="off">
+        <button id="chat-passphrase-btn">→</button>
+      </div>
+      <div id="chat-input-area" class="hidden">
+        <input type="text" id="chat-input" placeholder="Ask about music..." autocomplete="off">
+        <button id="chat-send">→</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ── Blocking overlay ── -->
   <div id="overlay" class="hidden">
     <div class="overlay-spinner"></div>
