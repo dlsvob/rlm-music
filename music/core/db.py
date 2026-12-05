@@ -414,8 +414,8 @@ def expand_artist(db_path: Path, mbid: str) -> bool:
             )
 
     con.close()
-    logger.info("Expanded %s (%s): %d edges, %d related artists",
-                full_artist.name, mbid, len(edges), len(related_ids))
+    logger.info("Expanded %s (%s): %d edges, %d stubs",
+                full_artist.name, mbid, len(edges), len(edge_mbids))
     return True
 
 
