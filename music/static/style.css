@@ -52,17 +52,16 @@ body {
   white-space: nowrap;
 }
 #author-link {
-  color: var(--text-muted);
+  color: #3fb950;
   display: flex;
   align-items: center;
   gap: 4px;
   text-decoration: none;
   font-size: 16px;
-  font-weight: 600;
   white-space: nowrap;
 }
-#author-link svg { color: #0a66c2; }
-#author-link:hover { color: #0a66c2; }
+#author-link svg { color: #3fb950; }
+#author-link:hover { opacity: 0.8; }
 #search-area {
   display: flex;
   gap: 6px;
