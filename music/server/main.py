@@ -761,12 +761,13 @@ async def chat_send(
     try:
         # Upsert conversation — create if new, update last_active if existing
         con.execute("""
-            INSERT INTO chat_conversations (id, artist_context)
-            VALUES (?, ?)
+            INSERT INTO chat_conversations (id, visitor_name, artist_context)
+            VALUES (?, ?, ?)
             ON CONFLICT (id) DO UPDATE
             SET last_active = now(),
+                visitor_name = COALESCE(excluded.visitor_name, chat_conversations.visitor_name),
                 artist_context = COALESCE(excluded.artist_context, chat_conversations.artist_context)
-        """, [req.conversation_id, req.artist_context])
+        """, [req.conversation_id, req.visitor_name.strip() or None, req.artist_context])
 
         # Insert the visitor's message
         con.execute("""

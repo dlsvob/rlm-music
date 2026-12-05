@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS lineage_edges (
 -- The conversation_id is a UUID generated client-side, stored in localStorage.
 CREATE TABLE IF NOT EXISTS chat_conversations (
     id               VARCHAR PRIMARY KEY,  -- UUID from the visitor's browser
+    visitor_name     VARCHAR,              -- who the visitor identified as (e.g. "Erica")
     created_at       TIMESTAMP DEFAULT now(),
     last_active      TIMESTAMP DEFAULT now(),
     artist_context   VARCHAR               -- JSON: which artist the visitor was viewing
