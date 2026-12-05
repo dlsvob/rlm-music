@@ -584,9 +584,23 @@ async def get_ego(mbid: str, hops: int = Query(2, ge=1, le=5)):
         con.close()
 
     # Expand the center artist on demand if not yet expanded
-    expand_artist(DB_PATH, mbid)
+    await asyncio.to_thread(expand_artist, DB_PATH, mbid)
 
-    result = query_ego(DB_PATH, mbid, hops=hops)
+    # For multi-hop requests, also expand immediate neighbors so the
+    # 2nd+ hop data actually exists in the DB.  Each expand_artist call
+    # hits MusicBrainz (rate-limited at ~1 req/sec), so we only expand
+    # one layer of neighbors — enough for hops=2.  Higher hop counts
+    # will show whatever has already been expanded.
+    if hops >= 2:
+        hop1 = await asyncio.to_thread(query_ego, DB_PATH, mbid, hops=1)
+        unexpanded = [
+            n["mbid"] for n in hop1.get("nodes", [])
+            if not n.get("expanded") and n["mbid"] != mbid
+        ]
+        for neighbor_mbid in unexpanded:
+            await asyncio.to_thread(expand_artist, DB_PATH, neighbor_mbid)
+
+    result = await asyncio.to_thread(query_ego, DB_PATH, mbid, hops=hops)
 
     if not result["center"]:
         raise HTTPException(status_code=404, detail=f"Artist {mbid} not found")

@@ -131,7 +131,8 @@ document.addEventListener("click", e => {
  * Navigate to an artist: fetch their ego-graph and render it.
  */
 async function navigateTo(mbid, name) {
-  showOverlay(`Loading ${name || "artist"}...`);
+  const hops = hopsSelect.value;
+  showOverlay(`Loading ${name || "artist"}...${hops >= 2 ? " (expanding neighbors)" : ""}`);
 
   try {
     const hops = hopsSelect.value;
