@@ -28,6 +28,7 @@ const statsBar      = document.getElementById("stats-bar");
 const overlay       = document.getElementById("overlay");
 const overlayText   = document.getElementById("overlay-text");
 const legendEl      = document.getElementById("legend");
+const hopsSelect    = document.getElementById("hops-select");
 
 // ── State ──
 
@@ -109,6 +110,11 @@ async function doSearch() {
 searchBtn.addEventListener("click", doSearch);
 searchInput.addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
 
+// Changing hop count re-fetches the current artist's ego-graph
+hopsSelect.addEventListener("change", () => {
+  if (egoData?.center) navigateTo(egoData.center.mbid, egoData.center.name);
+});
+
 // Close dropdown on outside click
 document.addEventListener("click", e => {
   if (!searchResults.contains(e.target) && e.target !== searchInput && e.target !== searchBtn) {
@@ -128,7 +134,8 @@ async function navigateTo(mbid, name) {
   showOverlay(`Loading ${name || "artist"}...`);
 
   try {
-    const resp = await fetch(`/api/ego/${mbid}?hops=2`);
+    const hops = hopsSelect.value;
+    const resp = await fetch(`/api/ego/${mbid}?hops=${hops}`);
     if (!resp.ok) throw new Error("Failed to load artist");
     egoData = await resp.json();
   } catch (err) {

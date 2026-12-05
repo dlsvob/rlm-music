@@ -560,7 +560,7 @@ async def get_stats():
 
 
 @app.get("/api/ego/{mbid}")
-async def get_ego(mbid: str, hops: int = Query(1, ge=1, le=3)):
+async def get_ego(mbid: str, hops: int = Query(2, ge=1, le=5)):
     """Return the ego-graph (N-hop neighborhood) of an artist.
 
     If the artist hasn't been expanded yet, fetches their relationships
@@ -569,7 +569,7 @@ async def get_ego(mbid: str, hops: int = Query(1, ge=1, le=3)):
 
     Args:
         mbid: MusicBrainz UUID of the center artist.
-        hops: Number of hops from center (1–3, default 1).
+        hops: Number of hops from center (1–5, default 2).
 
     Returns:
         JSON with center artist, neighborhood nodes, and links between them.
