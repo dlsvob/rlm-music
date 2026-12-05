@@ -736,7 +736,7 @@ async def chat_send(
             INSERT INTO chat_conversations (id, artist_context)
             VALUES (?, ?)
             ON CONFLICT (id) DO UPDATE
-            SET last_active = current_timestamp,
+            SET last_active = now(),
                 artist_context = COALESCE(excluded.artist_context, chat_conversations.artist_context)
         """, [req.conversation_id, req.artist_context])
 
