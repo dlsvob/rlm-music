@@ -52,19 +52,28 @@ function hideOverlay() { overlay.classList.add("hidden"); }
 
 
 // ── Edge type visibility (collaboration hidden by default) ──
-const edgeVisibility = {
+const EDGE_DEFAULTS = {
   influenced_by: true,
   member_of: true,
-  collaboration: false,
+  collaboration: true,
   teacher_of: true,
   subgroup: true,
-  supporting: false,
+  supporting: true,
   founder: true,
-  tribute: false,
-  personal: false,
-  is_person: false,
-  named_after: false,
+  tribute: true,
+  personal: true,
+  is_person: true,
+  named_after: true,
 };
+
+// Restore user's saved legend preferences, falling back to defaults
+const edgeVisibility = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("rlm-edge-vis"));
+    if (saved) return { ...EDGE_DEFAULTS, ...saved };
+  } catch {}
+  return { ...EDGE_DEFAULTS };
+})();
 
 
 // ══════════════════════════════════════════════════════════════
@@ -661,6 +670,7 @@ function renderLegend() {
       const type = el.dataset.type;
       edgeVisibility[type] = !edgeVisibility[type];
       el.classList.toggle("off", !edgeVisibility[type]);
+      try { localStorage.setItem("rlm-edge-vis", JSON.stringify(edgeVisibility)); } catch {}
 
       // Re-apply visibility to existing graph elements
       if (egoData) {
