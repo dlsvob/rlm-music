@@ -429,6 +429,72 @@ body {
 }
 #bottom-sheet-content { /* filled by JS */ }
 
+/* ── First-visit guided tour ── */
+/* Sits above every other layer (highest elsewhere is the loading overlay at
+   50) and swallows all pointer events, so the tour must be completed. */
+#tour {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 60;
+}
+#tour.hidden { display: none; }
+
+/* The dimming is the spotlight's own outward shadow, which leaves the
+   highlighted element uncovered without needing a clip path or mask. */
+#tour-spotlight {
+  position: absolute;
+  border-radius: 8px;
+  box-shadow: 0 0 0 9999px rgba(1, 4, 9, .82);
+  border: 2px solid var(--accent);
+  pointer-events: none;
+  transition: top .25s, left .25s, width .25s, height .25s;
+}
+/* Steps that describe a gesture rather than a control dim the whole screen. */
+#tour-spotlight.no-target {
+  top: 50%; left: 50%; width: 0; height: 0;
+  border-color: transparent;
+}
+
+#tour-card {
+  position: absolute;
+  width: min(340px, calc(100vw - 32px));
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 8px 32px rgba(0,0,0,.6);
+}
+#tour-progress {
+  font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--text-muted); margin-bottom: 6px;
+}
+#tour-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+#tour-text  { font-size: 13px; line-height: 1.55; color: var(--text-muted); }
+#tour-nav {
+  display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px;
+}
+#tour-nav button {
+  font: inherit; font-size: 13px;
+  padding: 6px 14px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border);
+  background: transparent; color: var(--text);
+}
+#tour-nav button:hover { background: var(--bg-hover); }
+#tour-next {
+  background: var(--accent-dim); border-color: var(--accent-dim); color: #fff;
+}
+#tour-next:hover { background: var(--accent); border-color: var(--accent); }
+#tour-back[disabled] { opacity: .35; cursor: default; }
+#tour-back[disabled]:hover { background: transparent; }
+
+/* On phones the card is docked to the bottom instead of chased around a
+   target, since there is rarely room beside one. */
+@media (max-width: 640px) {
+  #tour-card {
+    left: 16px; right: 16px; bottom: 16px; top: auto !important;
+    width: auto;
+  }
+}
+
 /* ── Blocking overlay ── */
 #overlay {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0;

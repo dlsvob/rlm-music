@@ -871,26 +871,159 @@ async function resolveWikipediaUrl(name) {
 
 
 // ══════════════════════════════════════════════════════════════
+// First-visit guided tour
+// ══════════════════════════════════════════════════════════════
+
+const TOUR_SEEN_KEY = "rlm-tour-done";
+
+// Each step highlights one element. A null selector dims the whole screen
+// and centers the card — used for gestures that have no control to point at.
+const TOUR_STEPS = [
+  {
+    target: null,
+    title: "Welcome to rlm-music",
+    text: "This maps how musicians are connected — who influenced whom, who played in which band, who collaborated with whom. Here is how to use it.",
+  },
+  {
+    target: "#search-area",
+    title: "Search for an artist",
+    text: "Type any musician or band and pick them from the list. Their connections load around them.",
+  },
+  {
+    target: "#hops-label",
+    title: "Choose how far to look",
+    text: "Hops sets how many levels of connections to show. 1 is the artist's immediate circle; higher numbers reach further out, but take longer to load.",
+  },
+  {
+    target: "#graph-container",
+    title: "Explore the graph",
+    text: "Circles are artists and lines are relationships. Click any neighbor to make them the new center, or drag a circle to pull it out of the tangle.",
+  },
+  {
+    target: null,
+    title: "Zoom into a region",
+    text: "Scroll to zoom and drag the background to pan. To zoom into one cluster, hold Shift and drag a box around it.",
+  },
+  {
+    target: "#legend",
+    title: "Filter the connections",
+    text: "Each relationship type has its own color. Click one in the legend to hide or show it — the graph remembers your choices next time.",
+  },
+  {
+    target: "#chat-panel",
+    title: "Get in touch",
+    text: "Stuck, or found something interesting? This button opens a direct line to Dan.",
+  },
+];
+
+const tourEl        = document.getElementById("tour");
+const tourSpotlight = document.getElementById("tour-spotlight");
+const tourCard      = document.getElementById("tour-card");
+const tourProgress  = document.getElementById("tour-progress");
+const tourTitle     = document.getElementById("tour-title");
+const tourText      = document.getElementById("tour-text");
+const tourBack      = document.getElementById("tour-back");
+const tourNext      = document.getElementById("tour-next");
+
+let tourIndex = 0;
+
+/** Position the spotlight and card for the step at tourIndex. */
+function showTourStep() {
+  const step = TOUR_STEPS[tourIndex];
+  const last = tourIndex === TOUR_STEPS.length - 1;
+
+  tourProgress.textContent = `Step ${tourIndex + 1} of ${TOUR_STEPS.length}`;
+  tourTitle.textContent = step.title;
+  tourText.textContent = step.text;
+  tourBack.disabled = tourIndex === 0;
+  tourNext.textContent = last ? "Start exploring" : "Next";
+
+  // A step's element can be missing (the legend before a graph has drawn,
+  // say), in which case fall back to the centered, targetless treatment.
+  const el = step.target ? document.querySelector(step.target) : null;
+  const rect = el?.getBoundingClientRect();
+
+  if (!rect || !rect.width || !rect.height) {
+    tourSpotlight.classList.add("no-target");
+  } else {
+    const pad = 6;
+    tourSpotlight.classList.remove("no-target");
+    tourSpotlight.style.left   = `${rect.left - pad}px`;
+    tourSpotlight.style.top    = `${rect.top - pad}px`;
+    tourSpotlight.style.width  = `${rect.width + pad * 2}px`;
+    tourSpotlight.style.height = `${rect.height + pad * 2}px`;
+  }
+
+  // On phones the card is docked to the bottom by the stylesheet, so leave
+  // its position alone — inline coordinates would fight those rules.
+  if (isMobile()) return;
+
+  if (!rect || !rect.width || !rect.height) {
+    tourCard.style.left = `${(window.innerWidth - tourCard.offsetWidth) / 2}px`;
+    tourCard.style.top  = `${(window.innerHeight - tourCard.offsetHeight) / 2}px`;
+    return;
+  }
+
+  // Prefer the card below the highlighted element, flipping above when it
+  // would run off the bottom, then clamp both axes into the viewport.
+  const gap = 14;
+  const cardW = tourCard.offsetWidth, cardH = tourCard.offsetHeight;
+  let top = rect.bottom + gap;
+  if (top + cardH > window.innerHeight - 8) top = rect.top - gap - cardH;
+  top = Math.max(8, Math.min(top, window.innerHeight - cardH - 8));
+
+  let left = rect.left + rect.width / 2 - cardW / 2;
+  left = Math.max(8, Math.min(left, window.innerWidth - cardW - 8));
+
+  tourCard.style.left = `${left}px`;
+  tourCard.style.top  = `${top}px`;
+}
+
+function endTour() {
+  tourEl.classList.add("hidden");
+  try { localStorage.setItem(TOUR_SEEN_KEY, "1"); } catch {}
+  window.removeEventListener("resize", showTourStep);
+}
+
+function startTour() {
+  tourIndex = 0;
+  tourEl.classList.remove("hidden");
+  showTourStep();
+  window.addEventListener("resize", showTourStep);
+}
+
+tourNext.addEventListener("click", () => {
+  if (tourIndex === TOUR_STEPS.length - 1) endTour();
+  else { tourIndex++; showTourStep(); }
+});
+tourBack.addEventListener("click", () => {
+  if (tourIndex > 0) { tourIndex--; showTourStep(); }
+});
+
+
+// ══════════════════════════════════════════════════════════════
 // Init — if the DB has a seed artist, navigate to it on load
 // ══════════════════════════════════════════════════════════════
 
 // Default artist to load on first visit (before any search)
-const DEFAULT_ARTIST = { name: "Crosby, Stills, Nash & Young", mbid: "46a782ea-4308-476b-abd1-a91b197f3037" };
+const DEFAULT_ARTIST = { name: "The Byrds", mbid: "2819834e-4e08-47b0-a2c4-b7672318e8f0" };
 
 async function init() {
   loadStats();
 
   // Restore last-viewed artist from localStorage
+  let saved = null;
   try {
-    const saved = JSON.parse(localStorage.getItem("rlm-music-last"));
-    if (saved?.mbid) {
-      navigateTo(saved.mbid, saved.name);
-      return;
-    }
+    saved = JSON.parse(localStorage.getItem("rlm-music-last"));
   } catch { /* bad or missing data */ }
 
-  // No saved state — start with the default artist
-  navigateTo(DEFAULT_ARTIST.mbid, DEFAULT_ARTIST.name);
+  const artist = saved?.mbid ? saved : DEFAULT_ARTIST;
+  // Awaited so the tour highlights a drawn graph, not an empty canvas.
+  await navigateTo(artist.mbid, artist.name);
+
+  let seen = false;
+  try { seen = localStorage.getItem(TOUR_SEEN_KEY) === "1"; } catch {}
+  if (!seen) startTour();
 }
 
 init();
