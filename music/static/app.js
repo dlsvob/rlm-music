@@ -237,14 +237,12 @@ function renderEgoGraph(data) {
     .text(d => `+${d.total_edges}`);
 
   // ── Node interactions ──
-  // Click → show Wikipedia inline first; back button re-centers graph on that artist.
-  // For the center node, just show Wikipedia (already centered).
+  // Click a neighbor → navigate to it (re-center the graph).
+  // Click the center node → no-op (already centered).
   node.on("click", (event, d) => {
     event.stopPropagation();
-    if (d.mbid === centerMbid) {
-      openWikipedia(d.name);
-    } else {
-      openWikipediaAndNavigate(d.name, d.mbid);
+    if (d.mbid !== centerMbid) {
+      navigateTo(d.mbid, d.name);
     }
   });
 
