@@ -218,7 +218,7 @@ body {
 /* ── Legend ── */
 #legend {
   position: absolute;
-  bottom: 12px; left: 12px;
+  bottom: 12px; right: 12px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -444,7 +444,7 @@ body {
   .node text { font-size: 10px; }
 
   /* Legend smaller */
-  #legend { font-size: 10px; padding: 6px 8px; bottom: 8px; left: 8px; }
+  #legend { font-size: 10px; padding: 6px 8px; bottom: 8px; right: 8px; }
 
   /* Breadcrumbs scroll horizontally */
   #breadcrumbs { padding: 4px 12px; font-size: 12px; }
