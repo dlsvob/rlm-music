@@ -63,6 +63,9 @@
       font-weight: 500;
     }
 
+    a.highlight { text-decoration: underline; text-underline-offset: 2px; }
+    a.highlight:hover { opacity: 0.8; }
+
     .education-item, .expertise-item {
       margin-bottom: 8px;
     }
@@ -142,6 +145,7 @@
       <h2>About</h2>
       <p>Scientist and informaticist with decades of experience spanning chemistry, molecular biology, cheminformatics, and software development. Career path from bench science through pharmaceutical R&amp;D to data engineering and application development.</p>
       <p>Currently developing direct-to-client applications, data analytics, and visualizations for the National Toxicology Program. Expert on the two largest open-source unified toxicogenomic databases: <span class="highlight">Open TG-GATEs</span> and <span class="highlight">DrugMatrix</span>.</p>
+      <p>Creator of the <a href="https://github.com/NIEHS/5D-Tox-Automated-Reporting" target="_blank" rel="noopener" class="highlight">5D Tox Automated Reporting</a> system &mdash; a full-stack application that generates structured NIEHS Report&nbsp;10-format documents for NTP &ldquo;5-Day Genomic Dose Response&rdquo; studies. It ingests BMDExpress dose-response output, runs genomic enrichment analysis, and uses an LLM backed by a DuckDB literature knowledge base to write grounded background, methods, and toxicogenomic interpretation sections. Output formats include HTML preview, LaTeX (Overleaf-ready), Word, and JATS&nbsp;XML for PMC/NCBI Bookshelf.</p>
     </section>
 
     <section>
@@ -150,7 +154,7 @@
         <li>Postdoctoral fellow under <span class="highlight">Aziz Sancar</span> (Nobel Prize in Chemistry, 2015) at UNC Chapel Hill &mdash; foundational work in DNA repair</li>
         <li>Junior faculty, Universit&eacute; de Montr&eacute;al &mdash; well-funded research, published in quality journals</li>
         <li>System engineer for scientific computing, UNC Chapel Hill</li>
-        <li>System engineer, Glaxo Wellcome</li>
+        <li>Scientific Computing Engineer, Glaxo Wellcome</li>
         <li>Investigator, Cheminformatics, GlaxoSmithKline &mdash; structure-based drug targeting, target-class data warehouses, lightweight application development</li>
         <li>Informaticist, National Toxicology Program (current) &mdash; application development, data analytics, visualizations, legacy system maintenance</li>
       </ul>
