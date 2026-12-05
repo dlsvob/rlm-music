@@ -225,6 +225,16 @@ body {
 .link.highlighted   { stroke-opacity: 1; stroke-width: 2.5px; }
 .link.edge-hidden   { display: none; }
 .node.edge-hidden   { display: none; }
+
+/* ── Shift+drag box zoom ── */
+.zoom-band {
+  fill: var(--accent);
+  fill-opacity: 0.12;
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  pointer-events: none;  /* never intercept the drag that is drawing it */
+}
 .link.dimmed        { stroke-opacity: 0.08; }
 
 /* ── Legend ── */

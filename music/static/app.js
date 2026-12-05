@@ -207,11 +207,73 @@ function renderEgoGraph(data) {
   const g = svg.append("g");
   const zoom = d3.zoom()
     .scaleExtent([0.3, 5])
+    // Plain drag pans; Shift+drag is reserved for the box zoom below.
+    .filter(e => !e.shiftKey)
     .on("zoom", e => g.attr("transform", e.transform));
   svg.call(zoom);
 
   // Disable double-tap zoom on mobile (conflicts with node tap)
   svg.on("dblclick.zoom", null);
+
+  // ── Shift+drag box zoom ──
+  // Hand-rolled rather than d3.brush: the brush treats a held Shift as a
+  // command to lock the selection to one axis, which would make every
+  // Shift-drag a thin strip instead of a box.
+  const bandRect = svg.append("rect")
+    .attr("class", "zoom-band")
+    .style("display", "none");
+
+  let bandOrigin = null;
+
+  svg.on("mousedown.boxzoom", event => {
+    if (!event.shiftKey) return;
+    event.preventDefault();
+    bandOrigin = d3.pointer(event, svg.node());
+    bandRect.style("display", null)
+      .attr("x", bandOrigin[0]).attr("y", bandOrigin[1])
+      .attr("width", 0).attr("height", 0);
+  });
+
+  svg.on("mousemove.boxzoom", event => {
+    if (!bandOrigin) return;
+    const [mx, my] = d3.pointer(event, svg.node());
+    bandRect
+      .attr("x", Math.min(bandOrigin[0], mx))
+      .attr("y", Math.min(bandOrigin[1], my))
+      .attr("width",  Math.abs(mx - bandOrigin[0]))
+      .attr("height", Math.abs(my - bandOrigin[1]));
+  });
+
+  svg.on("mouseup.boxzoom", event => {
+    if (!bandOrigin) return;
+    const [mx, my] = d3.pointer(event, svg.node());
+    const [ox, oy] = bandOrigin;
+    bandOrigin = null;
+    bandRect.style("display", "none");
+
+    // The rectangle is in screen space; invert it through the current
+    // transform to get the region's coordinates in the graph's own space.
+    const t = d3.zoomTransform(svg.node());
+    const [x0, y0] = t.invert([Math.min(ox, mx), Math.min(oy, my)]);
+    const [x1, y1] = t.invert([Math.max(ox, mx), Math.max(oy, my)]);
+    const boxW = x1 - x0, boxH = y1 - y0;
+    if (boxW < 2 || boxH < 2) return;  // ignore a stray shift-click
+
+    const k = Math.min(5, 0.9 * Math.min(width / boxW, height / boxH));
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+
+    svg.transition().duration(500).call(
+      zoom.transform,
+      d3.zoomIdentity.translate(width / 2, height / 2).scale(k).translate(-cx, -cy)
+    );
+  });
+
+  // Releasing outside the canvas would otherwise leave the band stuck on.
+  svg.on("mouseleave.boxzoom", () => {
+    if (!bandOrigin) return;
+    bandOrigin = null;
+    bandRect.style("display", "none");
+  });
 
   // ── Links ──
   const link = g.append("g").selectAll("line")
@@ -232,6 +294,8 @@ function renderEgoGraph(data) {
       return cls;
     })
     .call(d3.drag()
+      // Shift+drag is box zoom, even when the gesture starts over a node.
+      .filter(e => !e.shiftKey)
       .on("start", dragStarted)
       .on("drag", dragged)
       .on("end", dragEnded));
