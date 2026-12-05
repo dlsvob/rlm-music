@@ -261,8 +261,11 @@ async def search_artist(q: str = Query(..., min_length=1)):
     Returns:
         JSON list of matching artist dicts.
     """
-    client = MusicBrainzClient()
-    results = client.search_artist(q, limit=5)
+    try:
+        client = MusicBrainzClient()
+        results = client.search_artist(q, limit=5)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"MusicBrainz search failed: {exc}")
     return [
         {
             "mbid": r["id"],
