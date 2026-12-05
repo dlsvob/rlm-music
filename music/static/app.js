@@ -440,7 +440,7 @@ function groupEdges(mbid, data) {
     "Members": [],
     "Collaborators": [],
     "Taught by": [],
-    "Students": [],
+    "Teachers": [],
   };
 
   for (const link of data.links) {
@@ -475,7 +475,7 @@ function groupEdges(mbid, data) {
       groups["Collaborators"].push(item);
     } else if (rt === "teacher_of") {
       if (direction === "outgoing") groups["Taught by"].push(item);
-      else groups["Students"].push(item);
+      else groups["Teachers"].push(item);
     }
   }
 
