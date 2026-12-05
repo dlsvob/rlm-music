@@ -848,36 +848,48 @@ async def telegram_webhook(request: Request):
     except Exception:
         return {"ok": True}
 
-    # We only care about messages that are replies to our forwarded messages
     message = update.get("message", {})
-    reply_to = message.get("reply_to_message", {})
     text = message.get("text", "")
+    reply_to = message.get("reply_to_message", {})
 
-    if not text or not reply_to:
-        return {"ok": True}
-
-    reply_to_id = reply_to.get("message_id")
-    if not reply_to_id:
+    if not text:
         return {"ok": True}
 
     if not DB_PATH.exists():
         return {"ok": True}
 
-    # Look up which conversation this Telegram message belongs to
     con = duckdb.connect(str(DB_PATH))
     try:
-        row = con.execute("""
-            SELECT conversation_id
-            FROM chat_messages
-            WHERE telegram_message_id = ?
-            LIMIT 1
-        """, [reply_to_id]).fetchone()
+        conversation_id = None
 
-        if not row:
-            logger.info("Telegram reply to unknown message_id %s", reply_to_id)
+        # First try: if Dan replied to a specific forwarded message, route
+        # to that conversation via the stored telegram_message_id.
+        if reply_to:
+            reply_to_id = reply_to.get("message_id")
+            if reply_to_id:
+                row = con.execute("""
+                    SELECT conversation_id
+                    FROM chat_messages
+                    WHERE telegram_message_id = ?
+                    LIMIT 1
+                """, [reply_to_id]).fetchone()
+                if row:
+                    conversation_id = row[0]
+
+        # Fallback: route to the most recently active conversation.
+        # This lets Dan just type into the bot chat like a normal text.
+        if not conversation_id:
+            row = con.execute("""
+                SELECT id FROM chat_conversations
+                ORDER BY last_active DESC
+                LIMIT 1
+            """).fetchone()
+            if row:
+                conversation_id = row[0]
+
+        if not conversation_id:
+            logger.info("No active conversations to route Telegram reply to")
             return {"ok": True}
-
-        conversation_id = row[0]
 
         # Store Dan's reply as a 'host' message in the conversation
         con.execute("""
