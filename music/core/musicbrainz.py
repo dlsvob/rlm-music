@@ -104,11 +104,16 @@ class MusicBrainzClient:
         params = params or {}
         params["fmt"] = "json"
 
-        logger.debug("GET %s %s", url, params)
-        resp = requests.get(url, headers=headers, params=params, timeout=30)
-        self._last_request_time = time.time()
-        resp.raise_for_status()
-        return resp.json()
+        # Retry up to 3 times on 503 — MusicBrainz has intermittent outages
+        for attempt in range(3):
+            logger.debug("GET %s %s (attempt %d)", url, params, attempt + 1)
+            resp = requests.get(url, headers=headers, params=params, timeout=30)
+            self._last_request_time = time.time()
+            if resp.status_code == 503 and attempt < 2:
+                time.sleep(RATE_LIMIT_DELAY * (attempt + 1))
+                continue
+            resp.raise_for_status()
+            return resp.json()
 
     # -- Artist lookup -------------------------------------------------------
 
