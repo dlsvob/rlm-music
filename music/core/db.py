@@ -373,7 +373,13 @@ def expand_artist(db_path: Path, mbid: str) -> bool:
 
     # Parse and insert relationships
     edges = client.parse_relationships(data, mbid)
-    related_ids = client.get_related_artist_ids(data, mbid)
+
+    # Collect MBIDs that appear in mapped edges — only these get stubs
+    edge_mbids = set()
+    for e in edges:
+        edge_mbids.add(e.source_mbid)
+        edge_mbids.add(e.target_mbid)
+    edge_mbids.discard(mbid)
 
     # Insert neighbor artists as stubs if they don't exist yet
     for rel in data.get("relations", []):
@@ -381,10 +387,10 @@ def expand_artist(db_path: Path, mbid: str) -> bool:
         rel_mbid = rel_artist.get("id", "")
         if not rel_mbid or rel_mbid == mbid:
             continue
-        # Check if this artist already exists
+        if rel_mbid not in edge_mbids:
+            continue
         existing = con.execute("SELECT mbid FROM artists WHERE mbid = ?", [rel_mbid]).fetchone()
         if not existing:
-            # Insert as unexpanded stub with whatever name MusicBrainz gave us
             con.execute(
                 "INSERT INTO artists VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
                 (
