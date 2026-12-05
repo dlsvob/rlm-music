@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dan Svoboda</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d1117;
+      --bg-surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+      padding: 0 16px;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 48px 0 64px;
+    }
+
+    h1 {
+      font-size: 28px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .headline {
+      color: var(--green);
+      font-size: 16px;
+      margin-bottom: 32px;
+    }
+
+    section { margin-bottom: 32px; }
+
+    h2 {
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+    }
+
+    p { margin-bottom: 12px; color: var(--text); }
+
+    .highlight {
+      color: var(--green);
+      font-weight: 500;
+    }
+
+    .education-item, .expertise-item {
+      margin-bottom: 8px;
+    }
+
+    .education-item .degree {
+      color: var(--text);
+    }
+
+    .education-item .school {
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    ul {
+      list-style: none;
+      padding: 0;
+    }
+
+    ul li {
+      padding: 4px 0;
+      padding-left: 16px;
+      position: relative;
+      color: var(--text-muted);
+    }
+
+    ul li::before {
+      content: "\2022";
+      color: var(--green);
+      position: absolute;
+      left: 0;
+    }
+
+    .links {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 24px;
+    }
+
+    .links a {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--green);
+      text-decoration: none;
+      font-size: 15px;
+      padding: 8px 16px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      transition: border-color 0.15s;
+    }
+
+    .links a:hover {
+      border-color: var(--green);
+    }
+
+    .back {
+      display: inline-block;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px;
+      margin-bottom: 24px;
+    }
+
+    .back:hover { color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <a class="back" href="/">&larr; rlm-music</a>
+
+    <h1>Dan Svoboda</h1>
+    <div class="headline">Scientist &amp; Informaticist &mdash; Drug Discovery, Chemistry, Genomics</div>
+
+    <section>
+      <h2>About</h2>
+      <p>Scientist and informaticist with decades of experience spanning chemistry, molecular biology, cheminformatics, and software development. Career path from bench science through pharmaceutical R&amp;D to data engineering and application development.</p>
+      <p>Currently developing direct-to-client applications, data analytics, and visualizations for the National Toxicology Program. Expert on the two largest open-source unified toxicogenomic databases: <span class="highlight">Open TG-GATEs</span> and <span class="highlight">DrugMatrix</span>.</p>
+    </section>
+
+    <section>
+      <h2>Career Path</h2>
+      <ul>
+        <li>Postdoctoral fellow under <span class="highlight">Aziz Sancar</span> (Nobel Prize in Chemistry, 2015) at UNC Chapel Hill &mdash; foundational work in DNA repair</li>
+        <li>Junior faculty, Universit&eacute; de Montr&eacute;al &mdash; well-funded research, published in quality journals</li>
+        <li>System engineer for scientific computing, UNC Chapel Hill</li>
+        <li>System engineer, Glaxo Wellcome</li>
+        <li>Investigator, Cheminformatics, GlaxoSmithKline &mdash; structure-based drug targeting, target-class data warehouses, lightweight application development</li>
+        <li>Informaticist, National Toxicology Program (current) &mdash; application development, data analytics, visualizations, legacy system maintenance</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Education</h2>
+      <div class="education-item">
+        <div class="degree">PhD Chemistry, 1990</div>
+        <div class="school">Washington University in St. Louis</div>
+      </div>
+      <div class="education-item">
+        <div class="degree">BA Chemistry, 1984</div>
+        <div class="school">Washington University in St. Louis</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Expertise</h2>
+      <ul>
+        <li>Toxicogenomics &amp; chemical exposure data</li>
+        <li>Cheminformatics &amp; structure-based drug targeting</li>
+        <li>Data warehouse design &amp; analytics</li>
+        <li>Lightweight application development</li>
+        <li>Scientific computing &amp; Unix systems</li>
+      </ul>
+    </section>
+
+    <div class="links">
+      <a href="https://www.linkedin.com/in/dan-svoboda-sciomellc" target="_blank" rel="noopener">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+        Connect on LinkedIn
+      </a>
+      <a href="/">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+        rlm-music
+      </a>
+    </div>
+
+  </div>
+</body>
+</html>

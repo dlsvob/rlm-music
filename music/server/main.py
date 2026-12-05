@@ -242,6 +242,13 @@ async def index():
     return HTMLResponse(index_path.read_text())
 
 
+@app.get("/about", response_class=HTMLResponse)
+async def about():
+    """Serve Dan's profile page."""
+    about_path = STATIC_DIR / "about.html"
+    return HTMLResponse(about_path.read_text())
+
+
 @app.get("/api/search")
 async def search_artist(q: str = Query(..., min_length=1)):
     """Search MusicBrainz for artists matching the query string.
