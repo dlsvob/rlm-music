@@ -39,7 +39,7 @@ from starlette.responses import Response
 from sse_starlette.sse import EventSourceResponse
 
 from music.core.crawler import GovernorConfig, LineageCrawler
-from music.core.db import build_db, expand_artist, query_ego, SCHEMA_SQL
+from music.core.db import build_db, expand_artist, query_ego, SCHEMA_SQL, MIGRATE_SQL
 from music.core.musicbrainz import MusicBrainzClient
 
 logger = logging.getLogger(__name__)
@@ -593,6 +593,7 @@ async def get_ego(mbid: str, hops: int = Query(2, ge=1, le=5)):
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         con = duckdb.connect(str(DB_PATH))
         con.execute(SCHEMA_SQL)
+        con.execute(MIGRATE_SQL)
         con.close()
 
     # Expand the center artist on demand if not yet expanded
@@ -640,6 +641,7 @@ async def do_expand(mbid: str):
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         con = duckdb.connect(str(DB_PATH))
         con.execute(SCHEMA_SQL)
+        con.execute(MIGRATE_SQL)
         con.close()
 
     was_new = expand_artist(DB_PATH, mbid)
@@ -768,6 +770,7 @@ async def chat_send(
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         con = duckdb.connect(str(DB_PATH))
         con.execute(SCHEMA_SQL)
+        con.execute(MIGRATE_SQL)
         con.close()
 
     con = duckdb.connect(str(DB_PATH))

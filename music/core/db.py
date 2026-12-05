@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS artists (
     disambiguation   VARCHAR,              -- note to distinguish same-name artists
     depth            INTEGER,              -- hops from seed artist in crawl
     is_seed          BOOLEAN,              -- true if this was the seed artist
-    expanded         BOOLEAN DEFAULT FALSE -- true if we've fetched this artist's full relationships
+    expanded         BOOLEAN DEFAULT FALSE, -- true if we've fetched this artist's full relationships
+    last_fetched     TIMESTAMP              -- when we last pulled data from MusicBrainz
 );
 
 -- Artist genres: many-to-many relationship between artists and genre tags.
@@ -96,6 +97,11 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 -- Sequence for chat message IDs (DuckDB doesn't have auto-increment,
 -- so we use a sequence and default it on the column).
 CREATE SEQUENCE IF NOT EXISTS chat_msg_seq START 1;
+"""
+
+# Migration for existing DBs that lack the last_fetched column
+MIGRATE_SQL = """
+ALTER TABLE artists ADD COLUMN IF NOT EXISTS last_fetched TIMESTAMP;
 """
 
 
@@ -151,6 +157,7 @@ def build_db(output_dir: Path, db_path: Path | None = None) -> Path:
             a.get("depth", 0),
             a.get("is_seed", False),
             a.get("expanded", False),
+            None,  # last_fetched
         ))
 
         # Each genre tag gets its own row in artist_genres
@@ -159,7 +166,7 @@ def build_db(output_dir: Path, db_path: Path | None = None) -> Path:
 
     if artist_rows:
         con.executemany(
-            "INSERT OR IGNORE INTO artists VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO artists VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             artist_rows,
         )
     if genre_rows:
@@ -300,30 +307,39 @@ def query_lineage(db_path: Path, artist_name: str) -> dict:
 # and merge them into the existing database.
 # ---------------------------------------------------------------------------
 
+STALE_DAYS = 7  # re-fetch artist data older than this
+
 def expand_artist(db_path: Path, mbid: str) -> bool:
     """Fetch an artist's full data + relationships from MusicBrainz and merge into DB.
 
-    If the artist is already marked as expanded, this is a no-op.
-    Otherwise it calls MusicBrainz, inserts any new artists and edges,
-    and marks the artist as expanded.
+    If the artist is already expanded and was fetched within STALE_DAYS,
+    this is a no-op. Otherwise it calls MusicBrainz, inserts any new
+    artists and edges, and marks the artist as expanded.
 
     Args:
         db_path: Path to the music.duckdb file.
         mbid: MusicBrainz UUID of the artist to expand.
 
     Returns:
-        True if new data was fetched, False if already expanded.
+        True if new data was fetched, False if already up to date.
     """
     from music.core.musicbrainz import MusicBrainzClient
 
     con = duckdb.connect(str(db_path))
     con.execute(SCHEMA_SQL)  # ensure tables exist
+    con.execute(MIGRATE_SQL)
 
-    # Check if already expanded
-    row = con.execute("SELECT expanded FROM artists WHERE mbid = ?", [mbid]).fetchone()
-    if row and row[0]:
-        con.close()
-        return False
+    # Skip if expanded and fetched recently
+    row = con.execute(
+        "SELECT expanded, last_fetched FROM artists WHERE mbid = ?", [mbid]
+    ).fetchone()
+    if row and row[0] and row[1]:
+        age = con.execute(
+            "SELECT date_diff('day', ?::TIMESTAMP, now())", [row[1]]
+        ).fetchone()[0]
+        if age < STALE_DAYS:
+            con.close()
+            return False
 
     client = MusicBrainzClient()
 
@@ -341,7 +357,7 @@ def expand_artist(db_path: Path, mbid: str) -> bool:
     # Delete and re-insert to update all fields (DuckDB has no UPSERT with all cols)
     con.execute("DELETE FROM artists WHERE mbid = ?", [mbid])
     con.execute(
-        "INSERT INTO artists VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO artists VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())",
         (
             full_artist.mbid, full_artist.name, full_artist.sort_name,
             full_artist.artist_type, full_artist.country,
@@ -370,7 +386,7 @@ def expand_artist(db_path: Path, mbid: str) -> bool:
         if not existing:
             # Insert as unexpanded stub with whatever name MusicBrainz gave us
             con.execute(
-                "INSERT INTO artists VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO artists VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
                 (
                     rel_mbid, rel_artist.get("name", ""), rel_artist.get("sort-name", ""),
                     rel_artist.get("type", ""), "", None, None,
