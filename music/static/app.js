@@ -58,6 +58,12 @@ const edgeVisibility = {
   collaboration: false,
   teacher_of: true,
   subgroup: true,
+  supporting: false,
+  founder: true,
+  tribute: false,
+  personal: false,
+  is_person: false,
+  named_after: false,
 };
 
 
@@ -447,6 +453,17 @@ function groupEdges(mbid, data) {
     "Collaborators": [],
     "Taught by": [],
     "Teachers": [],
+    "Subgroups": [],
+    "Parent group": [],
+    "Supporting musician for": [],
+    "Supported by": [],
+    "Founded": [],
+    "Founder": [],
+    "Tribute to": [],
+    "Tributes": [],
+    "Personal": [],
+    "Same person": [],
+    "Named after": [],
   };
 
   for (const link of data.links) {
@@ -482,6 +499,24 @@ function groupEdges(mbid, data) {
     } else if (rt === "teacher_of") {
       if (direction === "outgoing") groups["Taught by"].push(item);
       else groups["Teachers"].push(item);
+    } else if (rt === "subgroup") {
+      if (direction === "outgoing") groups["Subgroups"].push(item);
+      else groups["Parent group"].push(item);
+    } else if (rt === "supporting") {
+      if (direction === "outgoing") groups["Supporting musician for"].push(item);
+      else groups["Supported by"].push(item);
+    } else if (rt === "founder") {
+      if (direction === "outgoing") groups["Founded"].push(item);
+      else groups["Founder"].push(item);
+    } else if (rt === "tribute") {
+      if (direction === "outgoing") groups["Tribute to"].push(item);
+      else groups["Tributes"].push(item);
+    } else if (rt === "personal") {
+      groups["Personal"].push(item);
+    } else if (rt === "is_person") {
+      groups["Same person"].push(item);
+    } else if (rt === "named_after") {
+      groups["Named after"].push(item);
     }
   }
 
@@ -598,10 +633,17 @@ function applyVisibility(data, centerMbid, linkSel, nodeSel) {
 
 function renderLegend() {
   const items = [
-    { type: "influenced_by", label: "Influenced by", color: "var(--edge-influenced)", dashed: false },
-    { type: "member_of",     label: "Member of",     color: "var(--edge-member)",     dashed: false },
-    { type: "collaboration", label: "Collaboration", color: "var(--edge-collab)",      dashed: true },
-    { type: "teacher_of",    label: "Teacher",       color: "var(--edge-teacher)",     dashed: false },
+    { type: "influenced_by", label: "Influenced by",      color: "var(--edge-influenced)",  dashed: false },
+    { type: "member_of",     label: "Member of",          color: "var(--edge-member)",      dashed: false },
+    { type: "collaboration", label: "Collaboration",      color: "var(--edge-collab)",      dashed: true },
+    { type: "teacher_of",    label: "Teacher",            color: "var(--edge-teacher)",     dashed: false },
+    { type: "subgroup",      label: "Subgroup",           color: "var(--edge-subgroup)",    dashed: false },
+    { type: "supporting",    label: "Supporting musician", color: "var(--edge-supporting)", dashed: true },
+    { type: "founder",       label: "Founder",            color: "var(--edge-founder)",     dashed: false },
+    { type: "tribute",       label: "Tribute",            color: "var(--edge-tribute)",     dashed: true },
+    { type: "personal",      label: "Personal",           color: "var(--edge-personal)",    dashed: true },
+    { type: "is_person",     label: "Same person",        color: "var(--edge-is-person)",   dashed: true },
+    { type: "named_after",   label: "Named after",        color: "var(--edge-named-after)", dashed: true },
   ];
 
   legendEl.innerHTML = items.map(it => {

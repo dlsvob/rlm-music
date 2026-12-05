@@ -20,6 +20,12 @@
   --edge-collab: #d29922;
   --edge-teacher: #bc8cff;
   --edge-subgroup: #f85149;
+  --edge-supporting: #39d2c0;
+  --edge-founder: #f778ba;
+  --edge-tribute: #e3b341;
+  --edge-personal: #6e7681;
+  --edge-is-person: #6e7681;
+  --edge-named-after: #6e7681;
 }
 
 body {
@@ -210,6 +216,12 @@ body {
 .link.collaboration { stroke: var(--edge-collab); stroke-dasharray: 4 2; }
 .link.teacher_of    { stroke: var(--edge-teacher); }
 .link.subgroup      { stroke: var(--edge-subgroup); }
+.link.supporting    { stroke: var(--edge-supporting); stroke-dasharray: 4 2; }
+.link.founder       { stroke: var(--edge-founder); }
+.link.tribute       { stroke: var(--edge-tribute); stroke-dasharray: 6 3; }
+.link.personal      { stroke: var(--edge-personal); stroke-dasharray: 2 2; }
+.link.is_person     { stroke: var(--edge-is-person); stroke-dasharray: 2 2; }
+.link.named_after   { stroke: var(--edge-named-after); stroke-dasharray: 2 2; }
 .link.highlighted   { stroke-opacity: 1; stroke-width: 2.5px; }
 .link.edge-hidden   { display: none; }
 .node.edge-hidden   { display: none; }

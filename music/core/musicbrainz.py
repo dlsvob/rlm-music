@@ -48,11 +48,20 @@ RATE_LIMIT_DELAY = 1.1
 #   "forward" means the looked-up artist is the source of the relationship,
 #   "backward" means the looked-up artist is the target.
 MB_REL_TYPE_MAP = {
-    "influenced by":     "influenced_by",     # A was influenced by B
-    "member of band":    "member_of",          # A is/was member of B
-    "collaboration":     "collaboration",      # A collaborated with B
-    "teacher":           "teacher_of",         # A's teacher is B
-    "subgroup":          "subgroup",           # A is a subgroup of B
+    "influenced by":                  "influenced_by",   # A was influenced by B
+    "member of band":                 "member_of",       # A is/was member of B
+    "collaboration":                  "collaboration",   # A collaborated with B
+    "teacher":                        "teacher_of",      # A's teacher is B
+    "subgroup":                       "subgroup",        # A is a subgroup of B
+    "supporting musician":            "supporting",      # A performed as supporting musician for B
+    "instrumental supporting musician": "supporting",    # A played instrument as support for B
+    "founder":                        "founder",         # A founded group B
+    "tribute":                        "tribute",         # A is a tribute to B
+    "involved with":                  "personal",        # personal relationship
+    "married":                        "personal",        # married
+    "parent":                         "personal",        # parent-child
+    "is person":                      "is_person",       # same person (alias/stage name)
+    "named after artist":             "named_after",     # A is named after B
 }
 
 
