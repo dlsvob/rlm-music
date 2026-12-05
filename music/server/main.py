@@ -644,6 +644,9 @@ CHAT_PASSPHRASE = os.environ.get("CHAT_PASSPHRASE", "")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 
+# Allowed visitor names (case-insensitive check).
+ALLOWED_VISITORS = {"erica", "dan"}
+
 # Lazy-initialized httpx async client for Telegram API calls.
 # Created on first use to avoid import-time side effects.
 _tg_client: Any = None
@@ -696,7 +699,32 @@ class VisitorMessage(BaseModel):
     """Payload when a visitor sends a message from the chat panel."""
     conversation_id: str    # UUID generated client-side
     text: str               # the visitor's message
+    visitor_name: str = ""  # who they are (validated against ALLOWED_VISITORS)
     artist_context: str | None = None  # JSON: which artist they're viewing
+
+
+class NameCheck(BaseModel):
+    """Payload for the name validation endpoint."""
+    name: str
+
+
+@app.post("/api/chat/validate-name")
+async def chat_validate_name(
+    req: NameCheck,
+    x_chat_passphrase: str | None = Header(None),
+):
+    """Check whether a visitor name is allowed.
+
+    Returns 200 if the name is recognized, 403 if not, 401 if the
+    passphrase is wrong.
+    """
+    if not CHAT_PASSPHRASE:
+        raise HTTPException(503, "Chat not configured")
+    if x_chat_passphrase != CHAT_PASSPHRASE:
+        raise HTTPException(401, "Invalid passphrase")
+    if req.name.strip().lower() not in ALLOWED_VISITORS:
+        raise HTTPException(403, "Name not recognized")
+    return {"ok": True}
 
 
 @app.post("/api/chat/send")
@@ -759,7 +787,8 @@ async def chat_send(
         except (json.JSONDecodeError, TypeError):
             pass
 
-    tg_text = f"🎵 *rlm-music visitor*"
+    sender = req.visitor_name.strip() or "visitor"
+    tg_text = f"🎵 *{sender}*"
     if artist_name:
         tg_text += f" (viewing {artist_name})"
     tg_text += f"\n\n{req.text}"

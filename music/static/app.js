@@ -786,6 +786,9 @@ const chatSend        = document.getElementById("chat-send");
 const chatPassInput   = document.getElementById("chat-passphrase");
 const chatPassBtn     = document.getElementById("chat-passphrase-btn");
 const chatPassGate    = document.getElementById("chat-passphrase-gate");
+const chatNameInput   = document.getElementById("chat-name");
+const chatNameBtn     = document.getElementById("chat-name-btn");
+const chatNameGate    = document.getElementById("chat-name-gate");
 const chatInputArea   = document.getElementById("chat-input-area");
 
 // Conversation ID persisted in localStorage — ties all messages from
@@ -805,22 +808,29 @@ let chatLastSeenId = 0;
 // passphrase is accepted; cleared when the panel collapses.
 let chatPollTimer = null;
 
-// Passphrase stored in localStorage so the user only enters it once
+// Passphrase and visitor name stored in localStorage so they only enter once
 let chatPassphrase = "";
+let chatVisitorName = "";
 try { chatPassphrase = localStorage.getItem("rlm-chat-pass") || ""; } catch {}
+try { chatVisitorName = localStorage.getItem("rlm-chat-name") || ""; } catch {}
 
-// If passphrase already saved, skip the gate and show the input
-if (chatPassphrase) {
+// Skip completed gates on load
+if (chatPassphrase && chatVisitorName) {
   chatPassGate.classList.add("hidden");
   chatInputArea.classList.remove("hidden");
+} else if (chatPassphrase) {
+  chatPassGate.classList.add("hidden");
+  chatNameGate.classList.remove("hidden");
 }
 
 // Toggle chat panel open/closed
 chatToggle.addEventListener("click", () => {
   chatPanel.classList.remove("chat-collapsed");
-  if (chatPassphrase) {
+  if (chatPassphrase && chatVisitorName) {
     chatInput.focus();
     startChatPolling();
+  } else if (chatPassphrase) {
+    chatNameInput.focus();
   } else {
     chatPassInput.focus();
   }
@@ -842,19 +852,61 @@ function addChatClose() {
 }
 addChatClose();
 
-// Submit passphrase
+// Submit passphrase — advances to name gate
 function submitPassphrase() {
   const val = chatPassInput.value.trim();
   if (!val) return;
   chatPassphrase = val;
   try { localStorage.setItem("rlm-chat-pass", val); } catch {}
   chatPassGate.classList.add("hidden");
+  chatNameGate.classList.remove("hidden");
+  chatNameInput.focus();
+}
+chatPassBtn.addEventListener("click", submitPassphrase);
+chatPassInput.addEventListener("keydown", e => { if (e.key === "Enter") submitPassphrase(); });
+
+// Submit name — server validates it, then shows the chat input
+async function submitName() {
+  const val = chatNameInput.value.trim();
+  if (!val) return;
+  // Quick check against server to validate the name
+  try {
+    const resp = await fetch("/api/chat/validate-name", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Chat-Passphrase": chatPassphrase,
+      },
+      body: JSON.stringify({ name: val }),
+    });
+    if (resp.status === 401) {
+      // Passphrase was wrong — reset both gates
+      chatPassphrase = "";
+      try { localStorage.removeItem("rlm-chat-pass"); } catch {}
+      chatNameGate.classList.add("hidden");
+      chatPassGate.classList.remove("hidden");
+      chatPassInput.value = "";
+      chatPassInput.focus();
+      return;
+    }
+    if (resp.status === 403) {
+      chatNameInput.value = "";
+      chatNameInput.placeholder = "Name not recognized";
+      return;
+    }
+    if (!resp.ok) return;
+  } catch {
+    return;
+  }
+  chatVisitorName = val;
+  try { localStorage.setItem("rlm-chat-name", val); } catch {}
+  chatNameGate.classList.add("hidden");
   chatInputArea.classList.remove("hidden");
   chatInput.focus();
   startChatPolling();
 }
-chatPassBtn.addEventListener("click", submitPassphrase);
-chatPassInput.addEventListener("keydown", e => { if (e.key === "Enter") submitPassphrase(); });
+chatNameBtn.addEventListener("click", submitName);
+chatNameInput.addEventListener("keydown", e => { if (e.key === "Enter") submitName(); });
 
 /**
  * Build a context string about the currently viewed artist, included
@@ -946,6 +998,7 @@ async function sendChatMessage() {
       body: JSON.stringify({
         conversation_id: chatConversationId,
         text: text,
+        visitor_name: chatVisitorName,
         artist_context: getArtistContext(),
       }),
     });
