@@ -615,7 +615,10 @@ async def get_ego(mbid: str, hops: int = Query(2, ge=1, le=5)):
     result = await asyncio.to_thread(query_ego, DB_PATH, mbid, hops=hops)
 
     if not result["center"]:
-        raise HTTPException(status_code=404, detail=f"Artist {mbid} not found")
+        raise HTTPException(
+            status_code=404,
+            detail=f"Artist {mbid} not found — MusicBrainz may be temporarily unavailable",
+        )
 
     return result
 

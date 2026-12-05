@@ -137,7 +137,10 @@ async function navigateTo(mbid, name) {
   try {
     const hops = hopsSelect.value;
     const resp = await fetch(`/api/ego/${mbid}?hops=${hops}`);
-    if (!resp.ok) throw new Error("Failed to load artist");
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => null);
+      throw new Error(err?.detail || "Failed to load artist");
+    }
     egoData = await resp.json();
   } catch (err) {
     hideOverlay();
