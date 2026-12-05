@@ -57,9 +57,11 @@ body {
   align-items: center;
   gap: 4px;
   text-decoration: none;
-  font-size: 12px;
+  font-size: 16px;
+  font-weight: 600;
   white-space: nowrap;
 }
+#author-link svg { color: #0a66c2; }
 #author-link:hover { color: #0a66c2; }
 #search-area {
   display: flex;
