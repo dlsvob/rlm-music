@@ -182,6 +182,12 @@ function renderEgoGraph(data) {
     nodeById.has(l.source) && nodeById.has(l.target)
   );
 
+  // Drop nodes with no edges in this view (except the center)
+  const connectedIds = new Set();
+  connectedIds.add(centerMbid);
+  for (const l of allLinks) { connectedIds.add(l.source); connectedIds.add(l.target); }
+  data.nodes = data.nodes.filter(n => connectedIds.has(n.mbid));
+
   // Container group for zoom/pan
   const g = svg.append("g");
   const zoom = d3.zoom()
