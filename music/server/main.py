@@ -956,7 +956,7 @@ async def telegram_webhook(request: Request):
 # so the app still works when it is deployed without one.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 
-ASK_MODEL = "claude-opus-5-5"
+ASK_MODEL = "claude-haiku-5-5"
 
 # How many questions one caller may ask per hour. The endpoint is unauthenticated
 # and every call costs money, so this is a spend ceiling, not abuse prevention.
@@ -1083,8 +1083,10 @@ async def ask(req: AskRequest, request: Request):
         system += f"\n\nThe visitor is currently looking at: {req.artist_context}."
 
     try:
-        # Thinking is always on for this model and cannot be disabled, so depth
-        # is controlled with effort instead; low suits short help answers.
+        # Effort is set explicitly because this model defaults to medium;
+        # low suits short help answers and keeps thinking shallow. Thinking
+        # itself is left at its default (on) rather than disabled, since a
+        # little reasoning improves the music-history answers.
         resp = await asyncio.to_thread(
             lambda: _get_ask_client().messages.create(
                 model=ASK_MODEL,
